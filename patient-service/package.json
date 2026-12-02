@@ -1,0 +1,13 @@
+{
+  "name": "patient-service",
+  "version": "1.0.0",
+  "description": "Patient Service - manages patient registration and lookup",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "pg": "^8.13.0"
+  }
+}

@@ -1,0 +1,60 @@
+# ===========================================================================
+# Billing Service
+#   - internal only (ClusterIP) -- reached by the Appointment Service, not the
+#     outside world. This is the service you scale to 0 for the circuit-breaker
+#     demo.
+# ===========================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing-service
+  namespace: healthcare
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: billing-service
+  template:
+    metadata:
+      labels:
+        app: billing-service
+    spec:
+      containers:
+        - name: billing-service
+          image: __DOCKERHUB_USERNAME__/billing-service:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3003
+          env:
+            - { name: PORT, value: "3003" }
+            - { name: DB_HOST, value: "billing-db" }
+            - { name: DB_PORT, value: "5432" }
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_USER } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_PASSWORD } }
+            - name: DB_NAME
+              valueFrom: { configMapKeyRef: { name: app-config, key: BILLING_DB } }
+          readinessProbe:
+            httpGet: { path: /health, port: 3003 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 3003 }
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits: { cpu: "300m", memory: "192Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: billing-service
+  namespace: healthcare
+spec:
+  selector:
+    app: billing-service
+  ports:
+    - port: 3003
+      targetPort: 3003

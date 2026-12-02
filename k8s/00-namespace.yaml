@@ -1,0 +1,5 @@
+# Namespace to keep all the clinic resources grouped together.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: healthcare

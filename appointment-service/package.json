@@ -1,0 +1,16 @@
+{
+  "name": "appointment-service",
+  "version": "1.0.0",
+  "description": "Appointment Service - books appointments (orchestrator)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "pg": "^8.13.0",
+    "axios": "^1.7.7",
+    "opossum": "^8.1.4",
+    "amqplib": "^0.10.4"
+  }
+}

@@ -1,0 +1,205 @@
+# ===========================================================================
+# Clinic Appointment System - full local stack
+#
+# One command brings up EVERYTHING:
+#   docker compose up --build
+#
+# Contents:
+#   - 4 Postgres databases (one per service, each with its own named volume)
+#   - 1 RabbitMQ broker (with management UI on http://localhost:15672)
+#   - 4 application services
+#
+# Key features required by the assignment:
+#   - health-based start order (depends_on: condition: service_healthy)
+#   - a shared network (clinic-net) so services find each other by NAME
+#   - named volumes so database data survives restarts
+#   - all config via environment variables (values come from .env)
+# ===========================================================================
+
+services:
+  # ------------------------------------------------------------------ DBs ---
+  patient-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${PATIENT_DB:-patient_db}
+    volumes:
+      - patient-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [clinic-net]
+
+  appointment-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${APPOINTMENT_DB:-appointment_db}
+    volumes:
+      - appointment-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [clinic-net]
+
+  billing-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${BILLING_DB:-billing_db}
+    volumes:
+      - billing-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [clinic-net]
+
+  notification-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${NOTIFICATION_DB:-notification_db}
+    volumes:
+      - notification-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [clinic-net]
+
+  # -------------------------------------------------------------- Broker ---
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "5672:5672"    # AMQP (service-to-broker)
+      - "15672:15672"  # management web UI
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    networks: [clinic-net]
+
+  # ------------------------------------------------------------ Services ---
+  patient-service:
+    build: ./patient-service
+    environment:
+      PORT: 3001
+      DB_HOST: patient-db
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_NAME: ${PATIENT_DB:-patient_db}
+    ports:
+      - "3001:3001"
+    depends_on:
+      patient-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [clinic-net]
+
+  billing-service:
+    build: ./billing-service
+    environment:
+      PORT: 3003
+      DB_HOST: billing-db
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_NAME: ${BILLING_DB:-billing_db}
+    ports:
+      - "3003:3003"
+    depends_on:
+      billing-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3003/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [clinic-net]
+
+  appointment-service:
+    build: ./appointment-service
+    environment:
+      PORT: 3002
+      DB_HOST: appointment-db
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_NAME: ${APPOINTMENT_DB:-appointment_db}
+      # Service-to-service addresses use the SERVICE NAMES on clinic-net.
+      PATIENT_SERVICE_URL: http://patient-service:3001
+      BILLING_SERVICE_URL: http://billing-service:3003
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-guest}:${RABBITMQ_DEFAULT_PASS:-guest}@rabbitmq:5672
+      CB_TIMEOUT_MS: ${CB_TIMEOUT_MS:-3000}
+      CB_ERROR_THRESHOLD: ${CB_ERROR_THRESHOLD:-50}
+      CB_RESET_TIMEOUT_MS: ${CB_RESET_TIMEOUT_MS:-10000}
+      CB_VOLUME_THRESHOLD: ${CB_VOLUME_THRESHOLD:-3}
+    ports:
+      - "3002:3002"
+    depends_on:
+      appointment-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3002/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [clinic-net]
+
+  notification-service:
+    build: ./notification-service
+    environment:
+      PORT: 3004
+      DB_HOST: notification-db
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_NAME: ${NOTIFICATION_DB:-notification_db}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-guest}:${RABBITMQ_DEFAULT_PASS:-guest}@rabbitmq:5672
+    ports:
+      - "3004:3004"
+    depends_on:
+      notification-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3004/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [clinic-net]
+
+# Named volumes keep each database's data on disk between restarts.
+volumes:
+  patient-data:
+  appointment-data:
+  billing-data:
+  notification-data:
+
+# A single private network so all containers can reach each other by name.
+networks:
+  clinic-net:
+    driver: bridge

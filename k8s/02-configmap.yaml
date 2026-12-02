@@ -1,0 +1,26 @@
+# ---------------------------------------------------------------------------
+# ConfigMap: non-secret settings shared by the services.
+# Note the service-to-service URLs use Kubernetes SERVICE NAMES (patient-service,
+# billing-service, rabbitmq) -- this is the Service Registry / DNS at work:
+# services find each other by name, never by IP.
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: healthcare
+data:
+  # Database names (one per service)
+  PATIENT_DB: "patient_db"
+  APPOINTMENT_DB: "appointment_db"
+  BILLING_DB: "billing_db"
+  NOTIFICATION_DB: "notification_db"
+  # Service discovery by DNS name
+  PATIENT_SERVICE_URL: "http://patient-service:3001"
+  BILLING_SERVICE_URL: "http://billing-service:3003"
+  RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672"
+  # Circuit breaker tuning
+  CB_TIMEOUT_MS: "3000"
+  CB_ERROR_THRESHOLD: "50"
+  CB_RESET_TIMEOUT_MS: "10000"
+  CB_VOLUME_THRESHOLD: "3"
