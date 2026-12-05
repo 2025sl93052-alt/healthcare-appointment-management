@@ -51,7 +51,7 @@ function renderDoctorGrid(loading, doctors, visible, handleBook) {
   return visible.map(doc => <DoctorCard key={doc.id} doctor={doc} onBook={handleBook} />)
 }
 
-export function Homepage({ onEnter, onBookDoctor, currentUser }) {
+export function Homepage({ onEnter, onBookDoctor, currentUser, onLogout }) {
   const [doctors, setDoctors] = useState([])
   const [specializations, setSpecializations] = useState([])
   const [loading, setLoading] = useState(true)
@@ -148,7 +148,7 @@ export function Homepage({ onEnter, onBookDoctor, currentUser }) {
           {/* CTA */}
           <div className="flex items-center gap-3">
             {currentUser ? (
-              <>
+              <div className="relative group flex items-center gap-3">
                 <span className="hidden sm:block text-sm text-slate-500">
                   Hi, <span className="font-semibold text-slate-800">{(currentUser.name || 'User').split(' ')[0]}</span>
                 </span>
@@ -159,7 +159,28 @@ export function Homepage({ onEnter, onBookDoctor, currentUser }) {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/>
                   </svg>
                 </button>
-              </>
+                {/* Avatar with logout dropdown */}
+                <div className="relative group/avatar">
+                  <div className="w-9 h-9 bg-teal-600 rounded-full flex items-center justify-center text-white text-sm font-bold cursor-pointer select-none">
+                    {currentUser.name?.[0]?.toUpperCase() || 'U'}
+                  </div>
+                  <div className="absolute right-0 top-full mt-1.5 w-36 bg-white border border-slate-200 rounded-lg shadow-lg opacity-0 invisible group-hover/avatar:opacity-100 group-hover/avatar:visible transition-all duration-150 z-50">
+                    <div className="px-3 py-2 border-b border-slate-100">
+                      <p className="text-xs font-semibold text-slate-700 truncate">{currentUser.name}</p>
+                      <p className="text-xs text-slate-400 capitalize">{currentUser.role}</p>
+                    </div>
+                    <button
+                      onClick={onLogout}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-500 hover:bg-red-50 rounded-b-lg transition-colors cursor-pointer"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                      </svg>
+                      Logout
+                    </button>
+                  </div>
+                </div>
+              </div>
             ) : (
               <>
                 <button onClick={() => onEnter(null)}

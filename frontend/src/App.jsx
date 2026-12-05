@@ -451,7 +451,7 @@ function App() {
     <>
       <ToastContainer />
       <Routes>
-        <Route path="/" element={<Homepage onEnter={handleEnterWithDoctor} onBookDoctor={handleBookDoctor} currentUser={currentUser} />} />
+        <Route path="/" element={<Homepage onEnter={handleEnterWithDoctor} onBookDoctor={handleBookDoctor} currentUser={currentUser} onLogout={handleLogout} />} />
         <Route path="/login" element={
           currentUser
             ? <Navigate to="/portal" replace />
