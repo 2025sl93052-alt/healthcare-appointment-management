@@ -49,4 +49,4 @@ function publishAppointmentBooked(event) {
   console.log("Published AppointmentBooked event:", event);
 }
 
-module.exports = { connectQueue, publishAppointmentBooked };
+module.exports = { connectQueue, publishAppointmentBooked, isQueueConnected: () => channel !== null };

@@ -10,8 +10,11 @@ set -euo pipefail
 USER="${1:?Usage: ./scripts/deploy-k8s.sh <dockerhub-username>}"
 
 echo "==> Setting image owner to '$USER' in k8s manifests"
-# macOS sed needs the '' after -i
-sed -i '' "s|__DOCKERHUB_USERNAME__|$USER|g" k8s/*.yaml
+# Use a temp file for sed to stay compatible with both macOS (BSD sed)
+# and Linux (GNU sed), which handle the -i flag differently.
+for f in k8s/*.yaml; do
+  sed "s|__DOCKERHUB_USERNAME__|$USER|g" "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+done
 
 echo "==> Applying manifests"
 kubectl apply -f k8s/

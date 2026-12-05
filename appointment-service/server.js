@@ -14,7 +14,7 @@ const axios = require("axios");
 const rateLimit = require("express-rate-limit");
 const { pool, initDb } = require("./db");
 const breaker = require("./breaker");
-const { connectQueue, publishAppointmentBooked } = require("./queue");
+const { connectQueue, publishAppointmentBooked, isQueueConnected } = require("./queue");
 
 const app = express();
 app.use((req, res, next) => {
@@ -43,6 +43,10 @@ const PATIENT_URL =
 app.get("/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
+    const queueUp = isQueueConnected();
+    if (!queueUp) {
+      return res.status(503).json({ status: "DOWN", service: "appointment-service", reason: "RabbitMQ disconnected" });
+    }
     res.json({ status: "UP", service: "appointment-service" });
   } catch {
     res.status(503).json({ status: "DOWN", service: "appointment-service" });
@@ -69,7 +73,7 @@ app.post("/appointments", bookingLimiter, async (req, res) => {
   } catch (err) {
     return res
       .status(404)
-      .json({ message: "Cannot book: patient not found or patient service unavailable" });
+      .json({ message: "Cannot book: patient not found or patient service unavailable", detail: err.message });
   }
 
   try {

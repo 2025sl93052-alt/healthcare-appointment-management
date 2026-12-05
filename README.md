@@ -201,8 +201,10 @@ healthcare-appointment-management/
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/invoices` | JWT | List invoices |
-| GET | `/invoices/:appointmentId` | JWT | Get invoice for an appointment |
+| POST | `/invoices` | — | Create invoice (internal — called by appointment-service) |
+| GET | `/invoices` | JWT | List all invoices |
+| GET | `/invoices/by-appointment/:appointmentId` | JWT | Get invoice for an appointment |
+| GET | `/invoices/:id` | JWT | Get invoice by invoice ID |
 
 ### notification-service — `localhost:3004`
 

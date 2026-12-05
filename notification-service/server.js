@@ -9,7 +9,7 @@
 const express = require("express");
 const jwt = require("jsonwebtoken");
 const { pool, initDb } = require("./db");
-const { startConsumer } = require("./consumer");
+const { startConsumer, isConsumerReady } = require("./consumer");
 
 const app = express();
 app.use((req, res, next) => {
@@ -26,7 +26,7 @@ const PORT = process.env.PORT || 3004;
 
 function optionalAuth(req, res, next) {
   const header = req.headers.authorization
-  if (header && header.startsWith('Bearer ')) {
+  if (header?.startsWith('Bearer ')) {
     try { req.user = jwt.verify(header.slice(7), JWT_SECRET) } catch { req.user = null }
   }
   next()
@@ -36,6 +36,9 @@ function optionalAuth(req, res, next) {
 app.get("/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
+    if (!isConsumerReady()) {
+      return res.status(503).json({ status: "DOWN", service: "notification-service", reason: "RabbitMQ disconnected" });
+    }
     res.json({ status: "UP", service: "notification-service" });
   } catch {
     res.status(503).json({ status: "DOWN", service: "notification-service" });

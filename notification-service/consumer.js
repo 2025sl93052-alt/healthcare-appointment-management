@@ -17,6 +17,12 @@ const RABBITMQ_URL =
   process.env.RABBITMQ_URL || "amqp://guest:guest@localhost:5672";
 const QUEUE = "appointment_events";
 
+let consumerReady = false;
+
+function isConsumerReady() {
+  return consumerReady;
+}
+
 async function startConsumer(retries = 10, delayMs = 3000) {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
@@ -26,6 +32,7 @@ async function startConsumer(retries = 10, delayMs = 3000) {
       // Only hand us one message at a time until we acknowledge it.
       channel.prefetch(1);
       console.log("Connected to RabbitMQ (consumer); waiting for events...");
+      consumerReady = true;
 
       channel.consume(QUEUE, async (msg) => {
         if (!msg) return;
@@ -60,4 +67,4 @@ async function startConsumer(retries = 10, delayMs = 3000) {
   console.error("Could not connect to RabbitMQ -- consumer not started");
 }
 
-module.exports = { startConsumer };
+module.exports = { startConsumer, isConsumerReady };
