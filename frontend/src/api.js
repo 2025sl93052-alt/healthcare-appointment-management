@@ -90,7 +90,7 @@ export const api = {
   },
   invoices: {
     list: ()              => request(API.billing, '/invoices'),
-    get:  (appointmentId) => request(API.billing, `/invoices/${appointmentId}`),
+    get:  (appointmentId) => request(API.billing, `/invoices/by-appointment/${appointmentId}`),
   },
   notifications: {
     list: () => request(API.notification, '/notifications'),

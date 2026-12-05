@@ -149,6 +149,7 @@ services:
       DB_USER: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: ${BILLING_DB:-billing_db}
+      JWT_SECRET: ${JWT_SECRET:-clinic_secret_key}
     ports:
       - "3003:3003"
     depends_on:
@@ -214,6 +215,22 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks: [clinic-net]
+
+  # ---------------------------------------------------------------- Frontend --
+  # Multi-stage image: Vite builds /dist, nginx:stable-alpine serves it.
+  # VITE_ env vars are baked in at build time by Vite; the defaults in api.js
+  # (http://localhost:300x) point to the host-mapped ports below, so the browser
+  # can reach each backend service directly.
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - patient-service
+      - appointment-service
+      - billing-service
+      - notification-service
     networks: [clinic-net]
 
 # Named volumes keep each database's data on disk between restarts.

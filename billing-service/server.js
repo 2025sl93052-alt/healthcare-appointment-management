@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 
 const express = require("express");
+const jwt = require("jsonwebtoken");
 const { pool, initDb } = require("./db");
 
 const app = express();
@@ -20,6 +21,24 @@ app.use((req, res, next) => {
 app.use(express.json());
 
 const PORT = process.env.PORT || 3003;
+const JWT_SECRET = process.env.JWT_SECRET || "clinic_secret_key";
+
+// --- Auth middleware -------------------------------------------------------
+// POST /invoices is intentionally left unprotected: it is called
+// service-to-service by the Appointment Service (which has no user token).
+// All read endpoints require a valid JWT so patients and admins can retrieve
+// their own invoice data.
+function authenticate(req, res, next) {
+  const header = req.headers.authorization;
+  if (!header) return res.status(401).json({ message: "No token provided" });
+  const token = header.split(" ")[1];
+  try {
+    req.user = jwt.verify(token, JWT_SECRET);
+    next();
+  } catch {
+    res.status(401).json({ message: "Invalid or expired token" });
+  }
+}
 
 // --- Health endpoint -------------------------------------------------------
 app.get("/health", async (req, res) => {
@@ -32,6 +51,7 @@ app.get("/health", async (req, res) => {
 });
 
 // --- Create an invoice for an appointment ----------------------------------
+// Called internally by the Appointment Service — no JWT required.
 app.post("/invoices", async (req, res) => {
   try {
     const { appointment_id, amount } = req.body;
@@ -49,8 +69,25 @@ app.post("/invoices", async (req, res) => {
   }
 });
 
+// --- Look up an invoice by appointment ID ----------------------------------
+// This is the primary way clients retrieve an invoice: they know the
+// appointment ID, not the internal invoice ID.
+app.get("/invoices/by-appointment/:appointment_id", authenticate, async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT * FROM invoices WHERE appointment_id = $1 ORDER BY id DESC LIMIT 1",
+      [req.params.appointment_id]
+    );
+    if (result.rows.length === 0)
+      return res.status(404).json({ message: "Invoice not found for this appointment" });
+    res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // --- List all invoices (admin view) ----------------------------------------
-app.get("/invoices", async (req, res) => {
+app.get("/invoices", authenticate, async (req, res) => {
   try {
     const result = await pool.query("SELECT * FROM invoices ORDER BY id DESC");
     res.json(result.rows);
@@ -59,8 +96,8 @@ app.get("/invoices", async (req, res) => {
   }
 });
 
-// --- Read one invoice ------------------------------------------------------
-app.get("/invoices/:id", async (req, res) => {
+// --- Read one invoice by invoice ID ----------------------------------------
+app.get("/invoices/:id", authenticate, async (req, res) => {
   try {
     const result = await pool.query("SELECT * FROM invoices WHERE id = $1", [
       req.params.id,

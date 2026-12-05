@@ -45,7 +45,7 @@ cd healthcare-appointment-management
 docker compose up --build
 ```
 
-This starts 4 PostgreSQL databases, RabbitMQ, and all 4 backend services. The first build takes 2–3 minutes. Each service automatically runs its database migrations on startup — no manual SQL needed.
+This starts 4 PostgreSQL databases, RabbitMQ, all 4 backend services, and the frontend. The first build takes 2–3 minutes. Each service automatically runs its database migrations on startup — no manual SQL needed.
 
 Wait until you see all services report healthy. You can verify:
 
@@ -55,6 +55,8 @@ curl http://localhost:3002/health   # appointment-service
 curl http://localhost:3003/health   # billing-service
 curl http://localhost:3004/health   # notification-service
 ```
+
+Then open [http://localhost:5173](http://localhost:5173) in your browser.
 
 ### 3. Seed demo data
 
@@ -95,7 +97,9 @@ Checking services...
 
 The script is **idempotent** — running it again skips existing records and only creates what is missing.
 
-### 4. Start the frontend
+### 4. Frontend development (optional)
+
+The frontend is included in `docker compose up --build` and served at [http://localhost:5173](http://localhost:5173). If you want hot-reload during frontend development, run it outside Docker instead:
 
 ```bash
 cd frontend
@@ -103,7 +107,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173) in your browser.
+> Note: stop the `frontend` container first (`docker compose stop frontend`) to avoid a port conflict on 5173.
 
 ---
 
@@ -251,7 +255,7 @@ RABBITMQ_DEFAULT_PASS=guest
 
 | URL | Description |
 |-----|-------------|
-| http://localhost:5173 | Frontend (after `npm run dev`) |
+| http://localhost:5173 | Frontend (Docker or `npm run dev`) |
 | http://localhost:3001/health | patient-service health |
 | http://localhost:3002/health | appointment-service health |
 | http://localhost:3003/health | billing-service health |
