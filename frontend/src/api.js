@@ -1,8 +1,10 @@
+const GW = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:80'
+
 const API = {
-  patient:      import.meta.env.VITE_PATIENT_URL      || 'http://localhost:3001',
-  appointment:  import.meta.env.VITE_APPOINTMENT_URL  || 'http://localhost:3002',
-  billing:      import.meta.env.VITE_BILLING_URL      || 'http://localhost:3003',
-  notification: import.meta.env.VITE_NOTIFICATION_URL || 'http://localhost:3004',
+  patient:      GW,
+  appointment:  GW,
+  billing:      GW,
+  notification: GW,
 }
 
 function getToken() {
