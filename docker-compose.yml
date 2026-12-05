@@ -104,8 +104,11 @@ services:
       DB_USER: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: ${PATIENT_DB:-patient_db}
+      JWT_SECRET: ${JWT_SECRET:-clinic_secret_key}
     ports:
       - "3001:3001"
+    volumes:
+      - avatar-data:/app/uploads/avatars
     depends_on:
       patient-db:
         condition: service_healthy
@@ -198,6 +201,7 @@ volumes:
   appointment-data:
   billing-data:
   notification-data:
+  avatar-data:
 
 # A single private network so all containers can reach each other by name.
 networks:

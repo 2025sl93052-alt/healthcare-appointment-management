@@ -7,10 +7,11 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^4.19.2",
-    "pg": "^8.13.0",
+    "amqplib": "^0.10.4",
     "axios": "^1.7.7",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.5.1",
     "opossum": "^8.1.4",
-    "amqplib": "^0.10.4"
+    "pg": "^8.13.0"
   }
 }

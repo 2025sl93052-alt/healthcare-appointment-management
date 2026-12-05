@@ -34,8 +34,8 @@ async function startConsumer(retries = 10, delayMs = 3000) {
           const message = `Dear ${event.patient_name}, your appointment with ${event.doctor} on ${event.appointment_date} is confirmed.`;
 
           await pool.query(
-            "INSERT INTO notifications (appointment_id, message) VALUES ($1, $2)",
-            [event.appointment_id, message]
+            "INSERT INTO notifications (appointment_id, patient_id, doctor_id, message) VALUES ($1, $2, $3, $4)",
+            [event.appointment_id, event.patient_id || null, event.doctor_id || null, message]
           );
 
           console.log(

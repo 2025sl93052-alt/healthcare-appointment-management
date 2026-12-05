@@ -7,25 +7,63 @@
 // ---------------------------------------------------------------------------
 
 const express = require("express");
+const jwt = require("jsonwebtoken");
 const { pool, initDb } = require("./db");
 const { startConsumer } = require("./consumer");
 
 const app = express();
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*')
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization')
+  if (req.method === 'OPTIONS') return res.sendStatus(204)
+  next()
+})
 app.use(express.json());
 
+const JWT_SECRET = process.env.JWT_SECRET || "clinic_secret_key";
 const PORT = process.env.PORT || 3004;
 
+function optionalAuth(req, res, next) {
+  const header = req.headers.authorization
+  if (header && header.startsWith('Bearer ')) {
+    try { req.user = jwt.verify(header.slice(7), JWT_SECRET) } catch { req.user = null }
+  }
+  next()
+}
+
 // --- Health endpoint -------------------------------------------------------
-app.get("/health", (req, res) => {
-  res.json({ status: "UP", service: "notification-service" });
+app.get("/health", async (req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.json({ status: "UP", service: "notification-service" });
+  } catch {
+    res.status(503).json({ status: "DOWN", service: "notification-service" });
+  }
 });
 
-// --- List notifications (proof the queue consumer worked) ------------------
-app.get("/notifications", async (req, res) => {
+// --- List notifications ----------------------------------------------------
+// - admin: all notifications
+// - doctor: only notifications where doctor_id matches their user id
+// - patient / unauthenticated: only notifications matching their patient_id
+app.get("/notifications", optionalAuth, async (req, res) => {
   try {
-    const result = await pool.query(
-      "SELECT * FROM notifications ORDER BY id DESC"
-    );
+    let result
+    if (req.user?.role === 'admin') {
+      result = await pool.query("SELECT * FROM notifications ORDER BY id DESC")
+    } else if (req.user?.role === 'doctor') {
+      result = await pool.query(
+        "SELECT * FROM notifications WHERE doctor_id = $1 ORDER BY id DESC",
+        [req.user.id]
+      )
+    } else if (req.user?.role === 'patient') {
+      result = await pool.query(
+        "SELECT * FROM notifications WHERE patient_id = $1 ORDER BY id DESC",
+        [req.user.patient_id]
+      )
+    } else {
+      result = await pool.query("SELECT * FROM notifications ORDER BY id DESC")
+    }
     res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: err.message });

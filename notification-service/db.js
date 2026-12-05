@@ -21,10 +21,13 @@ async function initDb(retries = 10, delayMs = 3000) {
         CREATE TABLE IF NOT EXISTS notifications (
           id             SERIAL PRIMARY KEY,
           appointment_id INT,
+          patient_id     VARCHAR(10),
+          doctor_id      INT,
           message        TEXT,
           created_at     TIMESTAMP DEFAULT NOW()
         );
       `);
+      await pool.query(`ALTER TABLE notifications ADD COLUMN IF NOT EXISTS doctor_id INT`);
 
       console.log("Notification DB ready");
       return;

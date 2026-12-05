@@ -22,11 +22,17 @@ async function initDb(retries = 10, delayMs = 3000) {
           id               SERIAL PRIMARY KEY,
           patient_id       INT NOT NULL,
           doctor           VARCHAR(100),
-          appointment_date VARCHAR(50),
+          doctor_id        INT,
+          appointment_date DATE,
           status           VARCHAR(20) DEFAULT 'BOOKED',
           created_at       TIMESTAMP DEFAULT NOW()
         );
       `);
+      await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS doctor_id INT`);
+      await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS slot_id INT`);
+      await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS slot_start VARCHAR(10)`);
+      await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS slot_end VARCHAR(10)`);
+      await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reason TEXT`);
 
       console.log("Appointment DB ready");
       return;

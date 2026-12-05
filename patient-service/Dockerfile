@@ -19,6 +19,9 @@ RUN npm install --omit=dev
 # Now copy the rest of the source code.
 COPY . .
 
+# Create uploads directory for avatars
+RUN mkdir -p uploads/avatars
+
 # Document the port this service listens on.
 EXPOSE 3001
 
