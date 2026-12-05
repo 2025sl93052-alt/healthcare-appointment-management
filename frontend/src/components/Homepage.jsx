@@ -73,12 +73,14 @@ export function Homepage({ onEnter, onBookDoctor, currentUser, onLogout }) {
   const visible = doctors.slice(carouselIdx, carouselIdx + perPage)
 
   const handleBook = (doctor) => {
-    if (currentUser) onBookDoctor(doctor)
+    if (currentUser && currentUser.role !== 'patient') onBookDoctor(null)
+    else if (currentUser) onBookDoctor(doctor)
     else onEnter(doctor)
   }
 
   const handleAppointmentClick = () => {
-    setPage('book')
+    if (currentUser && currentUser.role !== 'patient') onBookDoctor(null)
+    else setPage('book')
   }
 
   if (page === 'book') return (
