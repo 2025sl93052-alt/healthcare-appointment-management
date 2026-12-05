@@ -10,10 +10,12 @@
 // ---------------------------------------------------------------------------
 
 const express = require("express");
-const axios = require("axios");
+const jwt = require("jsonwebtoken");
+const morgan = require("morgan");
 const rateLimit = require("express-rate-limit");
 const { pool, initDb } = require("./db");
 const breaker = require("./breaker");
+const patientBreaker = require("./patientBreaker");
 const { connectQueue, publishAppointmentBooked, isQueueConnected } = require("./queue");
 
 const app = express();
@@ -24,6 +26,7 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204)
   next()
 })
+app.use(morgan("combined"));
 app.use(express.json());
 
 // Rate limiter: booking — 30 per 15 min per IP to prevent spam
@@ -36,8 +39,19 @@ const bookingLimiter = rateLimit({
 });
 
 const PORT = process.env.PORT || 3002;
-const PATIENT_URL =
-  process.env.PATIENT_SERVICE_URL || "http://localhost:3001";
+const JWT_SECRET = process.env.JWT_SECRET || "clinic_secret_key";
+
+function authenticate(req, res, next) {
+  const header = req.headers.authorization;
+  if (!header) return res.status(401).json({ message: "No token provided" });
+  const token = header.split(" ")[1];
+  try {
+    req.user = jwt.verify(token, JWT_SECRET);
+    next();
+  } catch {
+    res.status(401).json({ message: "Invalid or expired token" });
+  }
+}
 
 // --- Health endpoint -------------------------------------------------------
 app.get("/health", async (req, res) => {
@@ -54,7 +68,7 @@ app.get("/health", async (req, res) => {
 });
 
 // --- Book an appointment ---------------------------------------------------
-app.post("/appointments", bookingLimiter, async (req, res) => {
+app.post("/appointments", authenticate, bookingLimiter, async (req, res) => {
   const { patient_id, doctor, doctor_id, appointment_date, amount, slot_id, slot_start, slot_end, reason } = req.body;
 
   if (!patient_id || !doctor || !appointment_date)
@@ -63,17 +77,21 @@ app.post("/appointments", bookingLimiter, async (req, res) => {
   if (isNaN(Date.parse(appointment_date)))
     return res.status(400).json({ message: "appointment_date must be a valid date (YYYY-MM-DD)" });
 
-  // 1. SYNCHRONOUS call to Patient Service. We MUST know the patient exists
-  //    before booking, so we wait for the answer. If Patient says 404 (or is
-  //    unreachable), we cannot proceed -- the booking is invalid.
+  // 1. SYNCHRONOUS call to Patient Service via circuit breaker. We MUST know
+  //    the patient exists before booking. The breaker fast-fails if patient-service
+  //    is down instead of hanging. 404 (patient not found) is not counted as a
+  //    service failure — see patientBreaker.js errorFilter.
   let patient;
   try {
-    const response = await axios.get(`${PATIENT_URL}/patients/${patient_id}`);
-    patient = response.data;
+    patient = await patientBreaker.fire(patient_id, req.headers.authorization);
   } catch (err) {
-    return res
-      .status(404)
-      .json({ message: "Cannot book: patient not found or patient service unavailable", detail: err.message });
+    const isOpen = patientBreaker.opened;
+    return res.status(isOpen ? 503 : 404).json({
+      message: isOpen
+        ? "Patient service unavailable — please try again shortly"
+        : "Cannot book: patient not found or patient service unavailable",
+      detail: err.message,
+    });
   }
 
   try {
@@ -122,7 +140,7 @@ app.post("/appointments", bookingLimiter, async (req, res) => {
 });
 
 // --- Read all appointments -------------------------------------------------
-app.get("/appointments", async (req, res) => {
+app.get("/appointments", authenticate, async (req, res) => {
   try {
     const { patient_id, doctor_id } = req.query
     let result
@@ -140,7 +158,7 @@ app.get("/appointments", async (req, res) => {
 });
 
 // --- Get booked slot_ids for a doctor on a date ---------------------------
-app.get("/appointments/booked-slots", async (req, res) => {
+app.get("/appointments/booked-slots", authenticate, async (req, res) => {
   try {
     const { doctor_id, date } = req.query
     if (!doctor_id || !date) return res.status(400).json({ message: "doctor_id and date required" })
@@ -155,7 +173,7 @@ app.get("/appointments/booked-slots", async (req, res) => {
 })
 
 // --- Reschedule appointment -----------------------------------------------
-app.put("/appointments/:id", async (req, res) => {
+app.put("/appointments/:id", authenticate, async (req, res) => {
   try {
     const { appointment_date, slot_id, slot_start, slot_end } = req.body
     if (!appointment_date)
@@ -173,7 +191,7 @@ app.put("/appointments/:id", async (req, res) => {
 })
 
 // --- Cancel appointment ---------------------------------------------------
-app.delete("/appointments/:id", async (req, res) => {
+app.delete("/appointments/:id", authenticate, async (req, res) => {
   try {
     const result = await pool.query(
       "UPDATE appointments SET status = 'CANCELLED' WHERE id = $1 AND status != 'CANCELLED' RETURNING *",
@@ -188,7 +206,7 @@ app.delete("/appointments/:id", async (req, res) => {
 })
 
 // --- Read one appointment --------------------------------------------------
-app.get("/appointments/:id", async (req, res) => {
+app.get("/appointments/:id", authenticate, async (req, res) => {
   try {
     const result = await pool.query("SELECT * FROM appointments WHERE id = $1", [
       req.params.id,

@@ -35,6 +35,8 @@ spec:
               valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_USER } }
             - name: DB_PASSWORD
               valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_PASSWORD } }
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: db-secret, key: JWT_SECRET } }
             - name: DB_NAME
               valueFrom: { configMapKeyRef: { name: app-config, key: PATIENT_DB } }
           readinessProbe:

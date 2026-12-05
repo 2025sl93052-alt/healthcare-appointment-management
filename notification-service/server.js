@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 
 const express = require("express");
+const morgan  = require("morgan");
 const jwt = require("jsonwebtoken");
 const { pool, initDb } = require("./db");
 const { startConsumer, isConsumerReady } = require("./consumer");
@@ -19,17 +20,22 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204)
   next()
 })
+app.use(morgan("combined"));
 app.use(express.json());
 
 const JWT_SECRET = process.env.JWT_SECRET || "clinic_secret_key";
 const PORT = process.env.PORT || 3004;
 
-function optionalAuth(req, res, next) {
-  const header = req.headers.authorization
-  if (header?.startsWith('Bearer ')) {
-    try { req.user = jwt.verify(header.slice(7), JWT_SECRET) } catch { req.user = null }
+function authenticate(req, res, next) {
+  const header = req.headers.authorization;
+  if (!header) return res.status(401).json({ message: "No token provided" });
+  const token = header.split(" ")[1];
+  try {
+    req.user = jwt.verify(token, JWT_SECRET);
+    next();
+  } catch {
+    res.status(401).json({ message: "Invalid or expired token" });
   }
-  next()
 }
 
 // --- Health endpoint -------------------------------------------------------
@@ -48,8 +54,8 @@ app.get("/health", async (req, res) => {
 // --- List notifications ----------------------------------------------------
 // - admin: all notifications
 // - doctor: only notifications where doctor_id matches their user id
-// - patient / unauthenticated: only notifications matching their patient_id
-app.get("/notifications", optionalAuth, async (req, res) => {
+// - patient: only notifications matching their patient_id
+app.get("/notifications", authenticate, async (req, res) => {
   try {
     let result
     if (req.user?.role === 'admin') {
@@ -65,7 +71,7 @@ app.get("/notifications", optionalAuth, async (req, res) => {
         [req.user.patient_id]
       )
     } else {
-      result = await pool.query("SELECT * FROM notifications ORDER BY id DESC")
+      return res.status(403).json({ message: "Access denied" });
     }
     res.json(result.rows);
   } catch (err) {

@@ -213,6 +213,16 @@ async function run() {
   // ── Appointments ───────────────────────────────────────────────────────────
   info('\n[4/4] Seeding appointments...')
 
+  // Cache patient tokens so we don't login repeatedly for the same patient
+  const patientTokens = {}
+  async function getPatientToken(idx) {
+    if (patientTokens[idx]) return patientTokens[idx]
+    const pat = PATIENTS[idx]
+    const res = await post(PATIENT_URL, '/auth/login', { email: pat.email, password: pat.password })
+    patientTokens[idx] = res.data.token
+    return patientTokens[idx]
+  }
+
   const APPTS = [
     { doctorIdx: 0, patientIdx: 0, dayOfWeek: 'Monday',    reason: 'Chest pain checkup' },
     { doctorIdx: 0, patientIdx: 1, dayOfWeek: 'Wednesday', reason: 'Follow-up consultation' },
@@ -231,13 +241,14 @@ async function run() {
     if (!docId || !patId) { skip(`Skipping appointment — missing doctor or patient`); continue }
 
     const date = nextWeekday(appt.dayOfWeek)
+    const patToken = await getPatientToken(appt.patientIdx)
     const res = await post(APPOINTMENT_URL, '/appointments', {
       patient_id:       patId,
       doctor:           doctor.name,
       doctor_id:        docId,
       appointment_date: date,
       reason:           appt.reason,
-    })
+    }, patToken)
 
     if (!res.ok) { err(`Failed appointment: ${patient.name} → ${doctor.name}: ${res.data.message}`); continue }
     ok(`${patient.name} → ${doctor.name} on ${date} (${appt.reason})`)

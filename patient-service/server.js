@@ -1,4 +1,5 @@
 const express  = require("express");
+const morgan   = require("morgan");
 const bcrypt   = require("bcrypt");
 const jwt      = require("jsonwebtoken");
 const multer   = require("multer");
@@ -18,6 +19,7 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204)
   next()
 })
+app.use(morgan("combined"));
 app.use(express.json());
 
 // Rate limiter: login/register — 20 attempts per 15 min per IP
@@ -301,7 +303,7 @@ app.put("/auth/change-password", authenticate, async (req, res) => {
 
 
 // Appointment service calls GET /patients/:id — we map it to users table
-app.get("/patients", async (req, res) => {
+app.get("/patients", authenticate, authorize("admin"), async (req, res) => {
   try {
     const result = await pool.query(
       "SELECT id, name, age, gender, phone, email, role, avatar_url, patient_id FROM users WHERE role = 'patient' ORDER BY id"
@@ -312,7 +314,7 @@ app.get("/patients", async (req, res) => {
   }
 });
 
-app.get("/patients/:id", async (req, res) => {
+app.get("/patients/:id", authenticate, async (req, res) => {
   try {
     const result = await pool.query(
       "SELECT id, name, age, gender, phone, email, role FROM users WHERE id = $1",

@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 
 const express = require("express");
+const morgan  = require("morgan");
 const jwt = require("jsonwebtoken");
 const { pool, initDb } = require("./db");
 
@@ -18,6 +19,7 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204)
   next()
 })
+app.use(morgan("combined"));
 app.use(express.json());
 
 const PORT = process.env.PORT || 3003;
