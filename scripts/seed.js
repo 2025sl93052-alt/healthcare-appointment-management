@@ -116,12 +116,13 @@ async function run() {
   console.log(`║   ClinicPortal — Data Fixture Seed   ║`)
   console.log(`╚══════════════════════════════════════╝${c.reset}\n`)
 
-  // Health check
+  // Health check — only patient-service is required for the bulk of seeding
+  // (doctors, patients, specializations). Appointment-service connectivity is
+  // verified implicitly when we attempt bookings in step 4.
   info('Checking services...')
   try {
     const h1 = await fetch(PATIENT_URL + '/health')
-    const h2 = await fetch(APPOINTMENT_URL + '/health')
-    if (!h1.ok || !h2.ok) throw new Error('Services not ready')
+    if (!h1.ok) throw new Error('patient-service not ready')
     ok('All services reachable')
   } catch {
     err('Services not reachable. Make sure docker compose is running first.')

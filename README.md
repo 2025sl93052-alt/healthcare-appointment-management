@@ -9,15 +9,20 @@ A microservices-based clinic appointment system built with Node.js, React, Postg
 ## Architecture
 
 ```
-frontend (React + Vite)   →   patient-service   :3001   (users, doctors, auth)
-                          →   appointment-service :3002   (appointments, slots)
-                          →   billing-service     :3003   (invoices)
-                          →   notification-service:3004   (async notifications)
+frontend (React + Vite)
+        │
+        ▼
+   gateway :80  (NGINX — single entry point)
+        │
+        ├──▶  patient-service    :3001   (users, doctors, auth)
+        ├──▶  appointment-service :3002   (appointments, slots)
+        ├──▶  billing-service     :3003   (invoices)
+        └──▶  notification-service:3004   (async notifications)
 
 appointment-service  →  RabbitMQ  →  notification-service
 ```
 
-Each service has its own PostgreSQL database. Services communicate via HTTP for synchronous calls and RabbitMQ for async events (e.g. appointment created → notification sent).
+Each service has its own PostgreSQL database. All browser traffic goes through the NGINX gateway on port 80, which routes by path prefix to the correct service. Services communicate with each other via HTTP for synchronous calls and RabbitMQ for async events (e.g. appointment created → notification sent).
 
 ---
 
@@ -39,15 +44,17 @@ git clone <repo-url>
 cd healthcare-appointment-management
 ```
 
-### 2. Start all services
+### 2. Start all services and seed demo data
 
 ```bash
-docker compose up --build
+npm start
 ```
 
-This starts 4 PostgreSQL databases, RabbitMQ, all 4 backend services, and the frontend. The first build takes 2–3 minutes. Each service automatically runs its database migrations on startup — no manual SQL needed.
+This builds and starts all containers in the background, waits for the services to be healthy, then automatically seeds 3 doctors, 5 patients, and 6 appointments. The first build takes 2–3 minutes.
 
-Wait until you see all services report healthy. You can verify:
+Once complete, open [http://localhost:5173](http://localhost:5173) in your browser.
+
+You can verify each service is up independently:
 
 ```bash
 curl http://localhost:3001/health   # patient-service
@@ -56,46 +63,13 @@ curl http://localhost:3003/health   # billing-service
 curl http://localhost:3004/health   # notification-service
 ```
 
-Then open [http://localhost:5173](http://localhost:5173) in your browser.
+### 3. Seed demo data (if needed separately)
 
-### 3. Seed demo data
-
-The seed script inserts 3 doctors, 5 patients, and 6 appointments so there is something to explore immediately.
+The seed script is idempotent — safe to re-run, skips records that already exist.
 
 ```bash
-node scripts/seed.js
+npm run seed
 ```
-
-Output looks like:
-
-```
-╔══════════════════════════════════════╗
-║   ClinicPortal — Data Fixture Seed   ║
-╚══════════════════════════════════════╝
-
-Checking services...
-  ✓ All services reachable
-
-[1/4] Admin login...
-  ✓ Admin authenticated
-
-[2/4] Seeding doctors...
-  ✓ Dr. Aisha Patel — 7 slots, ₹800, 12 yrs exp
-  ✓ Dr. Rajan Mehta — 5 slots, ₹650, 8 yrs exp
-  ✓ Dr. Fatima Noor — 6 slots, ₹700, 10 yrs exp
-
-[3/4] Seeding patients...
-  ✓ Rahul Sharma — ID: PAT-XXXX
-  ...
-
-[4/4] Seeding appointments...
-  ✓ Rahul Sharma → Dr. Aisha Patel on 2026-12-07 (Chest pain checkup)
-  ...
-
-✔ Seed complete!
-```
-
-The script is **idempotent** — running it again skips existing records and only creates what is missing.
 
 ### 4. Frontend development (optional)
 
@@ -258,6 +232,7 @@ RABBITMQ_DEFAULT_PASS=guest
 | URL | Description |
 |-----|-------------|
 | http://localhost:5173 | Frontend (Docker or `npm run dev`) |
+| http://localhost:80 | API Gateway (NGINX — routes all browser API calls) |
 | http://localhost:3001/health | patient-service health |
 | http://localhost:3002/health | appointment-service health |
 | http://localhost:3003/health | billing-service health |

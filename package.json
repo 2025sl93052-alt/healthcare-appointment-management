@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "start": "bash scripts/start.sh",
     "seed": "node scripts/seed.js"
   }
 }
