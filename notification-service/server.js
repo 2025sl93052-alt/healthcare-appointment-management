@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 
 const express = require("express");
+const helmet  = require("helmet");
 const morgan  = require("morgan");
 const jwt = require("jsonwebtoken");
 const { pool, initDb } = require("./db");
@@ -22,6 +23,16 @@ app.use((req, res, next) => {
 })
 app.use(morgan("combined"));
 app.use(express.json());
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }));
+
+// Metrics counters (in-memory, reset on restart)
+let _reqCount = 0, _errCount = 0;
+const _startTime = Date.now();
+app.use((req, res, next) => {
+  if (req.path !== '/metrics') _reqCount++;
+  res.on('finish', () => { if (req.path !== '/metrics' && res.statusCode >= 400) _errCount++; });
+  next();
+});
 
 const JWT_SECRET = process.env.JWT_SECRET || "clinic_secret_key";
 const PORT = process.env.PORT || 3004;
@@ -38,7 +49,7 @@ function authenticate(req, res, next) {
   }
 }
 
-// --- Health endpoint -------------------------------------------------------
+// --- Health & Metrics -------------------------------------------------------
 app.get("/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
@@ -49,6 +60,15 @@ app.get("/health", async (req, res) => {
   } catch {
     res.status(503).json({ status: "DOWN", service: "notification-service" });
   }
+});
+
+app.get("/metrics", (req, res) => {
+  res.json({
+    service: "notification-service",
+    uptime_seconds: Math.floor((Date.now() - _startTime) / 1000),
+    total_requests: _reqCount,
+    total_errors:   _errCount,
+  });
 });
 
 // --- List notifications ----------------------------------------------------

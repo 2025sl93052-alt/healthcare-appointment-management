@@ -1,4 +1,5 @@
 const express  = require("express");
+const helmet   = require("helmet");
 const morgan   = require("morgan");
 const bcrypt   = require("bcrypt");
 const jwt      = require("jsonwebtoken");
@@ -12,6 +13,8 @@ const app  = express();
 const PORT = process.env.PORT || 3001;
 const JWT_SECRET = process.env.JWT_SECRET || "clinic_secret_key";
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS')
@@ -21,6 +24,16 @@ app.use((req, res, next) => {
 })
 app.use(morgan("combined"));
 app.use(express.json());
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }));
+
+// Metrics counters (in-memory, reset on restart)
+let _reqCount = 0, _errCount = 0;
+const _startTime = Date.now();
+app.use((req, res, next) => {
+  if (req.path !== '/metrics') _reqCount++;
+  res.on('finish', () => { if (req.path !== '/metrics' && res.statusCode >= 400) _errCount++; });
+  next();
+});
 
 // Rate limiter: login/register — 20 attempts per 15 min per IP
 const authLimiter = rateLimit({
@@ -77,7 +90,7 @@ function authorize(...roles) {
   };
 }
 
-// --- Health ---------------------------------------------------------------
+// --- Health & Metrics ------------------------------------------------------
 app.get("/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
@@ -87,12 +100,29 @@ app.get("/health", async (req, res) => {
   }
 });
 
+app.get("/metrics", (req, res) => {
+  res.json({
+    service: "patient-service",
+    uptime_seconds: Math.floor((Date.now() - _startTime) / 1000),
+    total_requests: _reqCount,
+    total_errors:   _errCount,
+  });
+});
+
 // --- AUTH: Register -------------------------------------------------------
 app.post("/auth/register", authLimiter, async (req, res) => {
   try {
     const { name, email, password, role = "patient", age, gender, phone, license_no } = req.body;
     if (!name || !email || !password)
       return res.status(400).json({ message: "name, email and password are required" });
+    if (!EMAIL_RE.test(email))
+      return res.status(400).json({ message: "Invalid email format" });
+    if (password.length < 6)
+      return res.status(400).json({ message: "Password must be at least 6 characters" });
+    if (!['patient', 'doctor', 'admin'].includes(role))
+      return res.status(400).json({ message: "role must be patient, doctor, or admin" });
+    if (name.trim().length > 100)
+      return res.status(400).json({ message: "Name must be 100 characters or fewer" });
 
     // Only an authenticated admin can create doctor or admin accounts
     if (role === "doctor" || role === "admin") {
@@ -140,6 +170,8 @@ app.post("/auth/login", authLimiter, async (req, res) => {
     const { email, password } = req.body;
     if (!email || !password)
       return res.status(400).json({ message: "email and password are required" });
+    if (!EMAIL_RE.test(email))
+      return res.status(400).json({ message: "Invalid email format" });
 
     const result = await pool.query("SELECT * FROM users WHERE email = $1", [email]);
     if (result.rows.length === 0)

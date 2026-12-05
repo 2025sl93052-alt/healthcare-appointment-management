@@ -1,16 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { jsPDF } from 'jspdf'
 import { api } from '../api'
+import { toast } from './interactive'
 
-function showToast(msg, type = 'success') {
-  const el = document.createElement('div')
-  el.textContent = msg
-  el.style.cssText = `position:fixed;bottom:24px;right:24px;z-index:9999;padding:12px 20px;border-radius:10px;font-size:13px;font-weight:600;color:#fff;background:${type === 'error' ? '#ef4444' : '#0d9488'};box-shadow:0 4px 20px rgba(0,0,0,.18);transition:opacity .4s`
-  document.body.appendChild(el)
-  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 400) }, 3000)
-}
-
-const BASE = 'http://localhost:3001'
+const BASE = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:80'
 
 const FACILITIES = [
   { icon: '🩻', text: 'Digital X-Ray & Imaging' },
@@ -39,6 +32,24 @@ const SPEC_ICONS = {
 }
 
 const COLORS = ['bg-teal-500','bg-cyan-600','bg-blue-500','bg-violet-500','bg-emerald-500','bg-rose-500','bg-amber-500']
+
+function renderDoctorGrid(loading, doctors, visible, handleBook) {
+  if (loading) return [1,2,3,4].map(i => (
+    <div key={i} className="bg-slate-50 rounded-2xl p-6 animate-pulse flex flex-col items-center gap-3">
+      <div className="w-24 h-24 rounded-full bg-slate-200" />
+      <div className="h-4 bg-slate-200 rounded w-3/4" />
+      <div className="h-3 bg-slate-100 rounded w-1/2" />
+      <div className="h-9 bg-slate-100 rounded w-full mt-2" />
+    </div>
+  ))
+  if (doctors.length === 0) return (
+    <div className="col-span-4 py-20 text-center">
+      <div className="text-5xl mb-4">👨‍⚕️</div>
+      <p className="text-slate-500">No doctors available. Make sure Docker services are running.</p>
+    </div>
+  )
+  return visible.map(doc => <DoctorCard key={doc.id} doctor={doc} onBook={handleBook} />)
+}
 
 export function Homepage({ onEnter, onBookDoctor, currentUser }) {
   const [doctors, setDoctors] = useState([])
@@ -213,8 +224,8 @@ export function Homepage({ onEnter, onBookDoctor, currentUser }) {
               { icon: '📅', title: 'Easy Booking',     desc: 'Available 24/7',  color: 'from-cyan-500/30 to-cyan-600/30' },
               { icon: '🔬', title: 'Lab Services',     desc: 'Quick results',   color: 'from-blue-500/30 to-blue-600/30' },
               { icon: '💊', title: 'In-House Pharmacy', desc: 'All medications', color: 'from-indigo-500/30 to-indigo-600/30' },
-            ].map((c, i) => (
-              <div key={i} className={`bg-gradient-to-br ${c.color} backdrop-blur-sm border border-white/20 rounded-2xl p-5`}>
+            ].map(c => (
+              <div key={c.title} className={`bg-gradient-to-br ${c.color} backdrop-blur-sm border border-white/20 rounded-2xl p-5`}>
                 <span className="text-3xl">{c.icon}</span>
                 <p className="text-white font-bold text-sm mt-3">{c.title}</p>
                 <p className="text-teal-200 text-xs mt-0.5">{c.desc}</p>
@@ -355,23 +366,7 @@ export function Homepage({ onEnter, onBookDoctor, currentUser }) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {loading ? (
-              [1,2,3,4].map(i => (
-                <div key={i} className="bg-slate-50 rounded-2xl p-6 animate-pulse flex flex-col items-center gap-3">
-                  <div className="w-24 h-24 rounded-full bg-slate-200" />
-                  <div className="h-4 bg-slate-200 rounded w-3/4" />
-                  <div className="h-3 bg-slate-100 rounded w-1/2" />
-                  <div className="h-9 bg-slate-100 rounded w-full mt-2" />
-                </div>
-              ))
-            ) : doctors.length === 0 ? (
-              <div className="col-span-4 py-20 text-center">
-                <div className="text-5xl mb-4">👨‍⚕️</div>
-                <p className="text-slate-500">No doctors available. Make sure Docker services are running.</p>
-              </div>
-            ) : visible.map(doc => (
-              <DoctorCard key={doc.id} doctor={doc} onBook={handleBook} />
-            ))}
+            {renderDoctorGrid(loading, doctors, visible, handleBook)}
           </div>
         </div>
       </section>
@@ -500,7 +495,7 @@ export function Homepage({ onEnter, onBookDoctor, currentUser }) {
 
           <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3">
             <p className="text-xs text-slate-500">© 2026 ClinicPortal — Healthcare Appointment Management System</p>
-            <p className="text-xs text-slate-600 font-mono">:3001 · :3002 · :3003 · :3004</p>
+            <p className="text-xs text-slate-500">Built with Node.js · React · PostgreSQL · RabbitMQ</p>
           </div>
         </div>
       </footer>
@@ -564,6 +559,64 @@ function fmtSlotTime(t) {
   const [h, m] = t.split(':').map(Number)
   const ampm = h < 12 ? 'AM' : 'PM'
   return `${h % 12 || 12}:${String(m).padStart(2,'0')} ${ampm}`
+}
+
+function BookingNav({ currentUser, onBack, onDashboard, onEnter }) {
+  return (
+    <nav className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-100 shadow-sm">
+      <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+        <div className="flex items-center gap-3 cursor-pointer" role="button" tabIndex={0}
+          onClick={onBack} onKeyDown={e => e.key === 'Enter' && onBack()}>
+          <div className="w-9 h-9 bg-gradient-to-br from-teal-500 to-teal-700 rounded-lg flex items-center justify-center">
+            <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+            </svg>
+          </div>
+          <p className="font-black text-teal-800 text-base">ClinicPortal</p>
+        </div>
+        {currentUser ? (
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:block text-sm text-slate-500">
+              Hi, <span className="font-semibold text-slate-800">{(currentUser.name || 'User').split(' ')[0]}</span>
+            </span>
+            <button onClick={onDashboard || onBack}
+              className="bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-5 py-2 rounded-lg transition-all cursor-pointer">
+              Dashboard
+            </button>
+          </div>
+        ) : (
+          <button onClick={() => onEnter(null)}
+            className="bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-5 py-2 rounded-lg transition-all cursor-pointer">
+            Sign In
+          </button>
+        )}
+      </div>
+    </nav>
+  )
+}
+
+function HeroBanner({ title, subtitle }) {
+  return (
+    <div className="relative bg-gradient-to-r from-teal-900 to-teal-700 text-white px-8 py-14 overflow-hidden">
+      <div className="absolute inset-0 opacity-10">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-white rounded-full translate-x-1/3 -translate-y-1/3" />
+      </div>
+      <div className="relative max-w-6xl mx-auto">
+        <p className="text-teal-300 text-xs font-semibold uppercase tracking-widest mb-2">Book Appointment</p>
+        <h1 className="text-3xl font-black">{title}</h1>
+        <p className="text-teal-200 text-sm mt-1.5">{subtitle}</p>
+      </div>
+    </div>
+  )
+}
+
+function BookingFooter() {
+  return (
+    <div className="bg-slate-900 text-slate-500 py-5 px-8 text-xs flex items-center justify-between mt-auto">
+      <span>© 2026 ClinicPortal</span>
+      <span className="font-mono text-slate-600">React · Node · PostgreSQL · RabbitMQ</span>
+    </div>
+  )
 }
 
 function BookAppointmentPage({ onBack, onDashboard, onEnter, currentUser }) {
@@ -644,31 +697,30 @@ function BookAppointmentPage({ onBack, onDashboard, onEnter, currentUser }) {
   }
 
   const handleLookup = async () => {
-    if (!pidInput.trim()) return showToast('Enter a Patient ID.', 'error')
+    if (!pidInput.trim()) return toast('Enter a Patient ID.', 'error')
     setLookupLoading(true)
     try {
       const p = await api.patients.lookup(pidInput.trim())
       setLookedUp(p)
-      showToast(`Found: ${p.name}`)
-    } catch (e) { showToast(e.message || 'Patient ID not found.', 'error'); setLookedUp(null) }
+      toast(`Found: ${p.name}`)
+    } catch (e) { toast(e.message || 'Patient ID not found.', 'error'); setLookedUp(null) }
     setLookupLoading(false)
   }
 
-  const handleBook = async () => {
-    if (!apptDate) return showToast('Please select an appointment date.', 'error')
+  const handleBook = async () => {    if (!apptDate) return toast('Please select an appointment date.', 'error')
     if (doctorSlots.length > 0 && !selectedSlot)
-      return showToast('Please select a time slot.', 'error')
+      return toast('Please select a time slot.', 'error')
     setBookLoading(true)
     try {
       let patientDbId
       if (currentUser) {
         patientDbId = currentUser.id
       } else if (patientType === 'returning') {
-        if (!lookedUp) return showToast('Please lookup your Patient ID first.', 'error')
+        if (!lookedUp) return toast('Please lookup your Patient ID first.', 'error')
         patientDbId = lookedUp.id
       } else {
         if (!npName || !npEmail || !npPhone || !npAge || !npGender)
-          return showToast('All patient fields are required.', 'error')
+          return toast('All patient fields are required.', 'error')
         const reg = await api.auth.register({
           name: npName, age: npAge, gender: npGender,
           phone: npPhone, email: npEmail, password: npPhone.trim(), role: 'patient'
@@ -687,66 +739,15 @@ function BookAppointmentPage({ onBack, onDashboard, onEnter, currentUser }) {
         slot_start: slotObj?.start_time || null,
         slot_end:   slotObj?.end_time   || null,
       })
-      showToast('Appointment booked successfully!')
+      toast('Appointment booked successfully!')
       setStep('done')
-    } catch (e) { showToast(e.message || 'Booking failed.', 'error') }
+    } catch (e) { toast(e.message || 'Booking failed.', 'error') }
     setBookLoading(false)
   }
 
-  const SharedNav = () => (
-    <nav className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-100 shadow-sm">
-      <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-3 cursor-pointer" onClick={onBack}>
-          <div className="w-9 h-9 bg-gradient-to-br from-teal-500 to-teal-700 rounded-lg flex items-center justify-center">
-            <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
-            </svg>
-          </div>
-          <p className="font-black text-teal-800 text-base">ClinicPortal</p>
-        </div>
-        {currentUser ? (
-          <div className="flex items-center gap-3">
-            <span className="hidden sm:block text-sm text-slate-500">
-              Hi, <span className="font-semibold text-slate-800">{(currentUser.name || 'User').split(' ')[0]}</span>
-            </span>
-            <button onClick={onDashboard || onBack}
-              className="bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-5 py-2 rounded-lg transition-all cursor-pointer">
-              Dashboard
-            </button>
-          </div>
-        ) : (
-          <button onClick={() => onEnter(null)}
-            className="bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-5 py-2 rounded-lg transition-all cursor-pointer">
-            Sign In
-          </button>
-        )}
-      </div>
-    </nav>
-  )
-
-  const HeroBanner = ({ title, subtitle }) => (
-    <div className="relative bg-gradient-to-r from-teal-900 to-teal-700 text-white px-8 py-14 overflow-hidden">
-      <div className="absolute inset-0 opacity-10">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-white rounded-full translate-x-1/3 -translate-y-1/3" />
-      </div>
-      <div className="relative max-w-6xl mx-auto">
-        <p className="text-teal-300 text-xs font-semibold uppercase tracking-widest mb-2">Book Appointment</p>
-        <h1 className="text-3xl font-black">{title}</h1>
-        <p className="text-teal-200 text-sm mt-1.5">{subtitle}</p>
-      </div>
-    </div>
-  )
-
-  const Footer = () => (
-    <div className="bg-slate-900 text-slate-500 py-5 px-8 text-xs flex items-center justify-between mt-auto">
-      <span>© 2026 ClinicPortal</span>
-      <span className="font-mono text-slate-600">React · Node · PostgreSQL · RabbitMQ</span>
-    </div>
-  )
-
   if (step === 'service') return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      <SharedNav />
+      <BookingNav currentUser={currentUser} onBack={onBack} onDashboard={onDashboard} onEnter={onEnter} />
       <HeroBanner title="Select a Service" subtitle="Choose the medical specialty that best matches your needs" />
       <div className="max-w-5xl mx-auto w-full px-6 py-12 flex-1">
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -777,13 +778,13 @@ function BookAppointmentPage({ onBack, onDashboard, onEnter, currentUser }) {
           Back to Home
         </button>
       </div>
-      <Footer />
+      <BookingFooter />
     </div>
   )
 
   if (step === 'specialist') return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      <SharedNav />
+      <BookingNav currentUser={currentUser} onBack={onBack} onDashboard={onDashboard} onEnter={onEnter} />
       <HeroBanner title={`${selectedSpec?.icon} ${selectedSpec?.name} Specialists`} subtitle="Choose your preferred doctor to continue" />
       <div className="max-w-5xl mx-auto w-full px-6 py-10 flex-1">
         <button onClick={() => setStep('service')} className="mb-6 text-slate-500 hover:text-teal-700 text-sm flex items-center gap-1 cursor-pointer transition-colors">
@@ -807,13 +808,13 @@ function BookAppointmentPage({ onBack, onDashboard, onEnter, currentUser }) {
           </div>
         )}
       </div>
-      <Footer />
+      <BookingFooter />
     </div>
   )
 
   if (step === 'book') return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      <SharedNav />
+      <BookingNav currentUser={currentUser} onBack={onBack} onDashboard={onDashboard} onEnter={onEnter} />
       <HeroBanner title="Complete Your Booking" subtitle="Fill in your details to confirm the appointment" />
       <div className="max-w-2xl mx-auto w-full px-6 py-10 flex-1">
         {/* Breadcrumb */}
@@ -922,8 +923,8 @@ function BookAppointmentPage({ onBack, onDashboard, onEnter, currentUser }) {
                       </div>
                     ))}
                     <div>
-                      <label className="text-xs font-semibold text-slate-600 mb-1 block">Gender <span className="text-red-500">*</span></label>
-                      <select value={npGender} onChange={e => setNpGender(e.target.value)}
+                      <label htmlFor="np-gender" className="text-xs font-semibold text-slate-600 mb-1 block">Gender <span className="text-red-500">*</span></label>
+                      <select id="np-gender" value={npGender} onChange={e => setNpGender(e.target.value)}
                         className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100 text-slate-700">
                         <option value="">— Select —</option>
                         <option>Male</option><option>Female</option><option>Other</option>
@@ -1060,14 +1061,14 @@ function BookAppointmentPage({ onBack, onDashboard, onEnter, currentUser }) {
           {bookLoading ? 'Booking...' : 'Confirm Slot'}
         </button>
       </div>
-      <Footer />
+      <BookingFooter />
     </div>
   )
 
   // Done
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      <SharedNav />
+      <BookingNav currentUser={currentUser} onBack={onBack} onDashboard={onDashboard} onEnter={onEnter} />
       <div className="flex-1 flex flex-col items-center justify-center px-6 py-20 text-center">
         <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center text-4xl mb-6 shadow-sm">✅</div>
         <h2 className="text-3xl font-black text-slate-800 mb-2">Appointment Confirmed!</h2>
@@ -1178,7 +1179,7 @@ function BookAppointmentPage({ onBack, onDashboard, onEnter, currentUser }) {
           )}
         </div>
       </div>
-      <Footer />
+      <BookingFooter />
     </div>
   )
 }

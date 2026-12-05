@@ -6,6 +6,8 @@ import { ToastContainer } from './components/interactive'
 import { LoginPage } from './components/LoginPage'
 import { Appointments, Billing, ChangePassword, Dashboard, Doctors, DoctorDashboard, EditProfile, Notifications, PatientDashboard, Patients } from './components/pages'
 
+const GW = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:80'
+
 class ErrorBoundary extends Component {
   state = { error: null }
   static getDerivedStateFromError(e) { return { error: e } }
@@ -255,14 +257,14 @@ function App() {
 
   const refresh = useCallback(async () => {
     const [p, a, n] = await Promise.all([
-      api.patients.list().catch(() => []),
+      currentUser?.role === 'admin' ? api.patients.list().catch(() => []) : Promise.resolve([]),
       api.appointments.list().catch(() => []),
       api.notifications.list().catch(() => []),
     ])
     setPatients(p)
     setAppointments(a)
     setNotifications(n)
-  }, [])
+  }, [currentUser?.role])
 
   useEffect(() => { refresh() }, [refresh])
 
@@ -331,7 +333,7 @@ function App() {
             )}
             <div className="flex items-center gap-2.5 px-2 py-2 rounded-lg bg-slate-800">
               {currentUser?.avatar_url ? (
-                <img src={`http://localhost:3001${currentUser.avatar_url}`} className="w-7 h-7 rounded-full object-cover shrink-0" alt="" />
+                <img src={`${GW}${currentUser.avatar_url}`} className="w-7 h-7 rounded-full object-cover shrink-0" alt="" />
               ) : (
                 <div className="w-7 h-7 bg-blue-600 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0">
                   {currentUser?.name?.[0]?.toUpperCase() || 'A'}
@@ -368,7 +370,7 @@ function App() {
               </span>
               <div className="relative group">
                 {currentUser?.avatar_url ? (
-                  <img src={`http://localhost:3001${currentUser.avatar_url}`} className="w-8 h-8 rounded-full object-cover cursor-pointer" alt="" />
+                  <img src={`${GW}${currentUser.avatar_url}`} className="w-8 h-8 rounded-full object-cover cursor-pointer" alt="" />
                 ) : (
                   <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center text-white text-xs font-bold cursor-pointer select-none">
                     {currentUser?.name?.[0]?.toUpperCase() || 'A'}

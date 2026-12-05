@@ -99,7 +99,7 @@ export function Button({ children, onClick, variant = 'primary', size = 'md', di
   )
 }
 
-export function FormField({ label, required, hint, children }) {
+export function FormField({ label, required, hint, error, children }) {
   return (
     <div className="mb-4">
       {label && (
@@ -109,27 +109,28 @@ export function FormField({ label, required, hint, children }) {
         </label>
       )}
       {children}
-      {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
+      {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
+      {!error && hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
     </div>
   )
 }
 
-export function Input({ label, required, hint, ...props }) {
+export function Input({ label, required, hint, error, ...props }) {
   return (
-    <FormField label={label} required={required} hint={hint}>
+    <FormField label={label} required={required} hint={hint} error={error}>
       <input
-        className="w-full px-3.5 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors"
+        className={`w-full px-3.5 py-2.5 border rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 transition-colors ${error ? 'border-red-400 focus:border-red-400 focus:ring-red-100' : 'border-slate-200 focus:border-blue-500 focus:ring-blue-100'}`}
         {...props}
       />
     </FormField>
   )
 }
 
-export function Select({ label, required, hint, children, ...props }) {
+export function Select({ label, required, hint, error, children, ...props }) {
   return (
-    <FormField label={label} required={required} hint={hint}>
+    <FormField label={label} required={required} hint={hint} error={error}>
       <select
-        className="w-full px-3.5 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors bg-white appearance-none cursor-pointer"
+        className={`w-full px-3.5 py-2.5 border rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 transition-colors bg-white appearance-none cursor-pointer ${error ? 'border-red-400 focus:border-red-400 focus:ring-red-100' : 'border-slate-200 focus:border-blue-500 focus:ring-blue-100'}`}
         {...props}
       >
         {children}
@@ -185,6 +186,22 @@ export function EmptyRow({ cols = 6, message = 'No records found' }) {
       </td>
     </tr>
   )
+}
+
+export function SkeletonRow({ cols = 4 }) {
+  return (
+    <tr className="animate-pulse">
+      {Array.from({ length: cols }).map((_, i) => (
+        <td key={i} className="px-4 py-3.5">
+          <div className={`h-3.5 bg-slate-200 rounded-full ${i === 0 ? 'w-3/4' : i === cols - 1 ? 'w-1/2' : 'w-full'}`} />
+        </td>
+      ))}
+    </tr>
+  )
+}
+
+export function TableSkeleton({ cols = 4, rows = 5 }) {
+  return <>{Array.from({ length: rows }).map((_, i) => <SkeletonRow key={i} cols={cols} />)}</>
 }
 
 export function PageHeader({ title, subtitle, action }) {

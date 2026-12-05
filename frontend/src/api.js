@@ -33,6 +33,12 @@ export const api = {
     billing:      () => fetch(API.billing      + '/health', { signal: AbortSignal.timeout(2000) }),
     notification: () => fetch(API.notification + '/health', { signal: AbortSignal.timeout(2000) }),
   },
+  metrics: {
+    patient:      () => request(API.patient,      '/metrics'),
+    appointment:  () => request(API.appointment,  '/metrics'),
+    billing:      () => request(API.billing,      '/metrics'),
+    notification: () => request(API.notification, '/metrics'),
+  },
   auth: {
     login:          (body) => request(API.patient, '/auth/login',           { method: 'POST', body }),
     register:       (body) => request(API.patient, '/auth/register',        { method: 'POST', body }),

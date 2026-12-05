@@ -10,6 +10,7 @@
 // ---------------------------------------------------------------------------
 
 const express = require("express");
+const helmet  = require("helmet");
 const jwt = require("jsonwebtoken");
 const morgan = require("morgan");
 const rateLimit = require("express-rate-limit");
@@ -28,6 +29,16 @@ app.use((req, res, next) => {
 })
 app.use(morgan("combined"));
 app.use(express.json());
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }));
+
+// Metrics counters (in-memory, reset on restart)
+let _reqCount = 0, _errCount = 0;
+const _startTime = Date.now();
+app.use((req, res, next) => {
+  if (req.path !== '/metrics') _reqCount++;
+  res.on('finish', () => { if (req.path !== '/metrics' && res.statusCode >= 400) _errCount++; });
+  next();
+});
 
 // Rate limiter: booking — 30 per 15 min per IP to prevent spam
 const bookingLimiter = rateLimit({
@@ -53,7 +64,7 @@ function authenticate(req, res, next) {
   }
 }
 
-// --- Health endpoint -------------------------------------------------------
+// --- Health & Metrics -------------------------------------------------------
 app.get("/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
@@ -67,6 +78,15 @@ app.get("/health", async (req, res) => {
   }
 });
 
+app.get("/metrics", (req, res) => {
+  res.json({
+    service: "appointment-service",
+    uptime_seconds: Math.floor((Date.now() - _startTime) / 1000),
+    total_requests: _reqCount,
+    total_errors:   _errCount,
+  });
+});
+
 // --- Book an appointment ---------------------------------------------------
 app.post("/appointments", authenticate, bookingLimiter, async (req, res) => {
   const { patient_id, doctor, doctor_id, appointment_date, amount, slot_id, slot_start, slot_end, reason } = req.body;
@@ -74,8 +94,21 @@ app.post("/appointments", authenticate, bookingLimiter, async (req, res) => {
   if (!patient_id || !doctor || !appointment_date)
     return res.status(400).json({ message: "patient_id, doctor and appointment_date are required" });
 
+  if (!Number.isInteger(Number(patient_id)) || Number(patient_id) < 1)
+    return res.status(400).json({ message: "patient_id must be a positive integer" });
+
   if (isNaN(Date.parse(appointment_date)))
     return res.status(400).json({ message: "appointment_date must be a valid date (YYYY-MM-DD)" });
+
+  const today = new Date().toISOString().split('T')[0];
+  if (appointment_date < today)
+    return res.status(400).json({ message: "appointment_date cannot be in the past" });
+
+  if (doctor_id !== undefined && (!Number.isInteger(Number(doctor_id)) || Number(doctor_id) < 1))
+    return res.status(400).json({ message: "doctor_id must be a positive integer" });
+
+  if (reason && reason.length > 500)
+    return res.status(400).json({ message: "reason must be 500 characters or fewer" });
 
   // 1. SYNCHRONOUS call to Patient Service via circuit breaker. We MUST know
   //    the patient exists before booking. The breaker fast-fails if patient-service

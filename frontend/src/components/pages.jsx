@@ -8,7 +8,7 @@ import { api } from '../api'
 import { AnimatedNumber, Drawer, DrawerField, toast } from './interactive'
 import {
   Alert, Badge, Button, Card, Divider, EmptyRow,
-  Input, PageHeader, SectionTitle, Select, StatCard, Table, Td, Tr,
+  Input, PageHeader, SectionTitle, Select, StatCard, Table, TableSkeleton, Td, Tr,
 } from './ui'
 
 // ── PDF Invoice Generator ─────────────────────────────────────────────────────
@@ -248,7 +248,13 @@ function DoctorOverview({ appointments, loading, onRefresh }) {
 function DoctorAppointments({ appointments, loading, onRefresh }) {
   const [drawer, setDrawer]             = useState(null)
   const [rescheduleId, setRescheduleId] = useState(null)
+  const [rescheduleAppt, setRescheduleAppt] = useState(null)
   const [newDate, setNewDate]           = useState('')
+  const [rescheduleSlots, setRescheduleSlots] = useState([])
+  const [rescheduleSlot, setRescheduleSlot]   = useState(null)
+  const [rBookedSlotIds, setRBookedSlotIds]   = useState([])
+  const [rDateOffset, setRDateOffset]         = useState(0)
+  const [rSlotsLoading, setRSlotsLoading]     = useState(false)
   const [actionLoading, setActionLoading] = useState(false)
   const [filter, setFilter]             = useState('upcoming')
 
@@ -268,19 +274,47 @@ function DoctorAppointments({ appointments, loading, onRefresh }) {
     setActionLoading(false)
   }
 
+  const openReschedule = async (a) => {
+    setRescheduleId(a.id)
+    setRescheduleAppt(a)
+    setNewDate('')
+    setRescheduleSlot(null)
+    setRDateOffset(0)
+    setRSlotsLoading(true)
+    try {
+      const slots = await api.doctors.slots(a.doctor_id).catch(() => [])
+      setRescheduleSlots(slots)
+    } catch { setRescheduleSlots([]) }
+    setRSlotsLoading(false)
+  }
+
+  const closeReschedule = () => {
+    setRescheduleId(null); setRescheduleAppt(null)
+    setNewDate(''); setRescheduleSlot(null)
+    setRescheduleSlots([]); setRDateOffset(0)
+  }
+
   const handleReschedule = async () => {
     if (!newDate) return toast('Pick a new date.', 'error')
+    if (rescheduleSlots.length > 0 && !rescheduleSlot) return toast('Please select a time slot.', 'error')
     setActionLoading(true)
     try {
-      await api.appointments.reschedule(rescheduleId, newDate)
+      const slotObj = rescheduleSlots.find(s => s.id === rescheduleSlot)
+      await api.appointments.reschedule(rescheduleId, {
+        appointment_date: newDate,
+        slot_id:    slotObj?.id         || null,
+        slot_start: slotObj?.start_time || null,
+        slot_end:   slotObj?.end_time   || null,
+      })
       toast('Appointment rescheduled!')
-      setRescheduleId(null); setNewDate('')
+      closeReschedule()
       onRefresh()
     } catch (e) { toast(e.message, 'error') }
     setActionLoading(false)
   }
 
   return (
+    <>
     <Card noPad>
       <div className="p-5 border-b border-slate-100 flex items-center gap-3 flex-wrap">
         <div className="flex border border-slate-200 rounded-lg p-0.5 bg-slate-50 gap-0.5">
@@ -295,7 +329,9 @@ function DoctorAppointments({ appointments, loading, onRefresh }) {
       </div>
 
       {loading ? (
-        <div className="p-10 text-center text-slate-400 text-sm">Loading…</div>
+        <Table headers={['Patient', 'Date', 'Status', 'Actions']}>
+          <TableSkeleton cols={4} rows={4} />
+        </Table>
       ) : shown.length === 0 ? (
         <div className="p-10 text-center">
           <div className="text-4xl mb-3">{filter === 'upcoming' ? '📅' : '📋'}</div>
@@ -316,19 +352,8 @@ function DoctorAppointments({ appointments, loading, onRefresh }) {
               <Td>
                 {a.status !== 'CANCELLED' && (
                   <div className="flex gap-2" onClick={e => e.stopPropagation()}>
-                    {rescheduleId === a.id ? (
-                      <>
-                        <input type="date" value={newDate} onChange={e => setNewDate(e.target.value)}
-                          className="text-xs border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:border-teal-400" />
-                        <Button size="sm" onClick={handleReschedule} loading={actionLoading}>Save</Button>
-                        <Button size="sm" variant="outline" onClick={() => { setRescheduleId(null); setNewDate('') }}>✕</Button>
-                      </>
-                    ) : (
-                      <>
-                        <Button size="sm" variant="outline" onClick={() => { setRescheduleId(a.id); setNewDate(a.appointment_date || '') }}>Reschedule</Button>
-                        <Button size="sm" variant="danger" onClick={() => handleCancel(a.id)} loading={actionLoading}>Cancel</Button>
-                      </>
-                    )}
+                    <Button size="sm" variant="outline" onClick={() => openReschedule(a)}>Reschedule</Button>
+                    <Button size="sm" variant="danger" onClick={() => handleCancel(a.id)} loading={actionLoading}>Cancel</Button>
                   </div>
                 )}
               </Td>
@@ -348,6 +373,117 @@ function DoctorAppointments({ appointments, loading, onRefresh }) {
         </Drawer>
       )}
     </Card>
+
+    {/* Reschedule modal */}
+    {rescheduleId && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="font-bold text-slate-800 text-lg">Reschedule Appointment</h3>
+              <p className="text-xs text-slate-400 mt-0.5">Patient: {rescheduleAppt?.patientName || '—'}</p>
+            </div>
+            <button onClick={closeReschedule} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+
+          {/* Date cards */}
+          <div className="mb-4">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-semibold text-slate-600">Select Date</span>
+              <div className="flex gap-1.5">
+                <button onClick={() => setRDateOffset(o => Math.max(0, o - 4))} disabled={rDateOffset === 0}
+                  className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:border-slate-400 disabled:opacity-30 cursor-pointer">
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
+                </button>
+                <button onClick={() => setRDateOffset(o => o + 4)}
+                  className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:border-slate-400 cursor-pointer">
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
+                </button>
+              </div>
+            </div>
+            {rSlotsLoading ? (
+              <p className="text-xs text-slate-400">Loading slots…</p>
+            ) : (
+              <div className="grid grid-cols-4 gap-2">
+                {Array.from({ length: 4 }).map((_, i) => {
+                  const d = new Date(); d.setDate(d.getDate() + rDateOffset + i + 1)
+                  const iso = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
+                  const dayName = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()]
+                  const shortDay = dayName.slice(0,3)
+                  const monthShort = d.toLocaleDateString('en-IN',{month:'short'})
+                  const slotCount = rescheduleSlots.filter(s => s.day_of_week === dayName).length
+                  const isSelected = newDate === iso
+                  return (
+                    <button key={iso} onClick={async () => {
+                      setNewDate(iso); setRescheduleSlot(null)
+                      try {
+                        const rows = await api.appointments.bookedSlots(rescheduleAppt.doctor_id, iso).catch(() => [])
+                        setRBookedSlotIds(rows.map(r => r.slot_id).filter(Boolean))
+                      } catch { setRBookedSlotIds([]) }
+                    }}
+                      className={`rounded-2xl border-2 overflow-hidden text-center transition-all cursor-pointer ${isSelected ? 'border-blue-500' : 'border-slate-200 hover:border-slate-300'}`}>
+                      <div className="px-2 py-3">
+                        <p className="text-xs text-slate-500 mb-0.5">{shortDay}</p>
+                        <p className={`text-sm font-black ${isSelected ? 'text-slate-800' : 'text-slate-700'}`}>{d.getDate()} {monthShort}</p>
+                      </div>
+                      <div className={`px-2 py-1.5 text-xs font-bold ${slotCount > 0 ? 'text-orange-600 bg-orange-50' : 'text-blue-500 bg-blue-50'}`}>
+                        {slotCount > 0 ? `${slotCount} Slots` : 'No Slots'}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Time slots */}
+          {newDate && !rSlotsLoading && (() => {
+            const dayName = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date(newDate+'T00:00:00').getDay()]
+            const available = rescheduleSlots.filter(s => s.day_of_week === dayName && !rBookedSlotIds.includes(s.id))
+            const fmtT = t => { if (!t) return ''; const [h,m] = t.split(':').map(Number); return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}` }
+            return (
+              <div className="mb-4">
+                <p className="text-xs font-semibold text-slate-600 mb-2">Select Time</p>
+                {available.length === 0 ? (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-700 font-medium">No slots for this day. Pick another date.</div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {available.map(s => (
+                      <button key={s.id} onClick={() => setRescheduleSlot(s.id === rescheduleSlot ? null : s.id)}
+                        className={`py-2.5 px-3 rounded-xl border-2 text-xs font-semibold text-center transition-all cursor-pointer ${rescheduleSlot === s.id ? 'border-blue-500 text-blue-600 bg-blue-50' : 'border-slate-200 text-slate-700 hover:border-slate-300'}`}>
+                        {fmtT(s.start_time)} - {fmtT(s.end_time)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
+
+          {/* Selected summary */}
+          {newDate && rescheduleSlot && (() => {
+            const dayName = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date(newDate+'T00:00:00').getDay()]
+            const slot = rescheduleSlots.find(s => s.id === rescheduleSlot)
+            const fmtT = t => { if (!t) return ''; const [h,m] = t.split(':').map(Number); return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}` }
+            return (
+              <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-center text-blue-800 font-semibold">
+                {newDate} · {dayName.slice(0,3)} · {fmtT(slot?.start_time)} - {fmtT(slot?.end_time)}
+              </div>
+            )
+          })()}
+
+          <div className="flex gap-3">
+            <Button onClick={handleReschedule} loading={actionLoading} className="flex-1">Confirm Reschedule</Button>
+            <Button variant="outline" onClick={closeReschedule}>Cancel</Button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   )
 }
 
@@ -397,7 +533,9 @@ function DoctorPatients({ appointments, loading }) {
       </div>
 
       {loading ? (
-        <div className="p-10 text-center text-slate-400 text-sm">Loading…</div>
+        <Table headers={['Patient', 'Gender / Age', 'Phone', 'Visits', 'Last Visit']}>
+          <TableSkeleton cols={5} rows={4} />
+        </Table>
       ) : filtered.length === 0 ? (
         <div className="p-10 text-center">
           <div className="text-4xl mb-3">👤</div>
@@ -798,28 +936,49 @@ export function DoctorDashboard({ currentUser, onRefresh, initialTab = 'overview
 
 // ── Dashboard ─────────────────────────────────────────────────────────────────
 export function Dashboard({ patients, appointments, notifications, onRefresh, patientMap }) {
-  const [form, setF, resetForm] = useForm({ patient_id: '', doctor: '', appointment_date: '', reason: '' })
+  const [form, setF, resetForm] = useForm({ patient_id: '', doctor: '', doctor_id: '', appointment_date: '', reason: '' })
   const [loading, setLoading] = useState(false)
   const [svcStatus, setSvcStatus] = useState({})
+  const [svcMetrics, setSvcMetrics] = useState({})
+  const [lastChecked, setLastChecked] = useState(null)
+  const [formErrors, setFormErrors] = useState({})
+  const [doctors, setDoctors] = useState([])
+
+  useEffect(() => { api.doctors.list().catch(() => []).then(setDoctors) }, [])
 
   useEffect(() => {
     const check = async () => {
-      const results = await Promise.all(
-        Object.entries(api.health).map(async ([k, fn]) => {
-          try { await fn(); return [k, true] } catch { return [k, false] }
-        })
-      )
-      setSvcStatus(Object.fromEntries(results))
+      const [statusResults, metricResults] = await Promise.all([
+        Promise.all(
+          Object.entries(api.health).map(async ([k, fn]) => {
+            try { const r = await fn(); return [k, r.ok] } catch { return [k, false] }
+          })
+        ),
+        Promise.all(
+          Object.entries(api.metrics).map(async ([k, fn]) => {
+            try { const data = await fn(); return [k, data] } catch { return [k, null] }
+          })
+        ),
+      ])
+      setSvcStatus(Object.fromEntries(statusResults))
+      setSvcMetrics(Object.fromEntries(metricResults))
+      setLastChecked(new Date())
     }
     check()
+    const interval = setInterval(check, 30000)
+    return () => clearInterval(interval)
   }, [])
 
   const submit = async () => {
-    if (!form.patient_id || !form.doctor || !form.appointment_date)
-      return toast('Patient, Physician, and Date are required.', 'error')
+    const e = {}
+    if (!form.patient_id)       e.patient_id = 'Please select a patient'
+    if (!form.doctor_id)        e.doctor_id  = 'Please select a physician'
+    if (!form.appointment_date) e.appointment_date = 'Date is required'
+    if (Object.keys(e).length > 0) return setFormErrors(e)
+    setFormErrors({})
     setLoading(true)
     try {
-      await api.appointments.create({ ...form, patient_id: parseInt(form.patient_id) })
+      await api.appointments.create({ ...form, patient_id: parseInt(form.patient_id), doctor_id: parseInt(form.doctor_id) })
       toast('Appointment booked successfully!')
       resetForm()
       onRefresh()
@@ -907,7 +1066,10 @@ export function Dashboard({ patients, appointments, notifications, onRefresh, pa
 
       {/* Service health */}
       <Card className="mb-6">
-        <SectionTitle>Microservice Health</SectionTitle>
+        <div className="flex items-center justify-between mb-3">
+          <SectionTitle>Microservice Health</SectionTitle>
+          {lastChecked && <span className="text-xs text-slate-400">Last checked {lastChecked.toLocaleTimeString()}</span>}
+        </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[
             { key: 'patient',      label: 'Patient Service',     port: '3001' },
@@ -916,16 +1078,26 @@ export function Dashboard({ patients, appointments, notifications, onRefresh, pa
             { key: 'notification', label: 'Notification Service', port: '3004' },
           ].map(s => {
             const status = svcStatus[s.key]
+            const m = svcMetrics[s.key]
+            const uptimeStr = m ? (m.uptime_seconds >= 3600
+              ? `${Math.floor(m.uptime_seconds / 3600)}h ${Math.floor((m.uptime_seconds % 3600) / 60)}m`
+              : `${Math.floor(m.uptime_seconds / 60)}m`) : null
             return (
-              <div key={s.key} className={`flex items-center gap-3 p-3 rounded-xl border transition-colors ${status === true ? 'border-emerald-200 bg-emerald-50' : status === false ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
-                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${status === true ? 'bg-emerald-500 animate-pulse' : status === false ? 'bg-red-500' : 'bg-slate-300'}`} />
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-700 truncate">{s.label}</p>
-                  <p className="text-xs text-slate-400">:{s.port}</p>
+              <div key={s.key} className={`flex flex-col gap-2 p-3 rounded-xl border transition-colors ${status === true ? 'border-emerald-200 bg-emerald-50' : status === false ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
+                <div className="flex items-center gap-2">
+                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${status === true ? 'bg-emerald-500 animate-pulse' : status === false ? 'bg-red-500' : 'bg-slate-300'}`} />
+                  <p className="text-xs font-semibold text-slate-700 truncate flex-1">{s.label}</p>
+                  <span className={`text-xs font-bold shrink-0 ${status === true ? 'text-emerald-600' : status === false ? 'text-red-600' : 'text-slate-400'}`}>
+                    {status === true ? 'UP' : status === false ? 'DOWN' : '...'}
+                  </span>
                 </div>
-                <span className={`ml-auto text-xs font-bold shrink-0 ${status === true ? 'text-emerald-600' : status === false ? 'text-red-600' : 'text-slate-400'}`}>
-                  {status === true ? 'UP' : status === false ? 'DOWN' : '...'}
-                </span>
+                {m && (
+                  <div className="flex gap-3 text-xs text-slate-500">
+                    <span title="Uptime">↑ {uptimeStr}</span>
+                    <span title="Total requests">⇄ {m.total_requests} req</span>
+                    {m.total_errors > 0 && <span className="text-red-500" title="Errors">✕ {m.total_errors}</span>}
+                  </div>
+                )}
               </div>
             )
           })}
@@ -936,12 +1108,15 @@ export function Dashboard({ patients, appointments, notifications, onRefresh, pa
       <Card className="mb-6">
         <SectionTitle>Quick Book Appointment</SectionTitle>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
-          <Select label="Patient" required value={form.patient_id} onChange={e => setF('patient_id', e.target.value)}>
+          <Select label="Patient" required error={formErrors.patient_id} value={form.patient_id} onChange={e => { setF('patient_id', e.target.value); setFormErrors(p => ({...p, patient_id: ''})) }}>
             <option value="">— Select a patient —</option>
             {patients.map(p => <option key={p.id} value={p.id}>#{p.id} — {p.name}</option>)}
           </Select>
-          <Input label="Attending Physician" required placeholder="e.g. Dr. Sarah Johnson" value={form.doctor} onChange={e => setF('doctor', e.target.value)} />
-          <Input label="Appointment Date" required type="date" value={form.appointment_date} onChange={e => setF('appointment_date', e.target.value)} />
+          <Select label="Attending Physician" required error={formErrors.doctor_id} value={form.doctor_id} onChange={e => { const d = doctors.find(x => x.id === parseInt(e.target.value)); setF('doctor', d?.name || ''); setF('doctor_id', e.target.value); setFormErrors(p => ({...p, doctor_id: ''})) }}>
+            <option value="">— Select a physician —</option>
+            {doctors.map(d => <option key={d.id} value={d.id}>{d.name}{d.specializations?.length ? ` (${d.specializations.map(s => s.name).join(', ')})` : ''}</option>)}
+          </Select>
+          <Input label="Appointment Date" required type="date" error={formErrors.appointment_date} value={form.appointment_date} onChange={e => { setF('appointment_date', e.target.value); setFormErrors(p => ({...p, appointment_date: ''})) }} />
           <Input label="Reason for Visit" placeholder="e.g. Annual physical examination" value={form.reason} onChange={e => setF('reason', e.target.value)} />
         </div>
         <Button onClick={submit} loading={loading}>Confirm Appointment</Button>
@@ -1122,7 +1297,7 @@ export function Patients({ patients, onRefresh }) {
 
 // ── Appointments ───────────────────────────────────────────────────────────────
 export function Appointments({ patients, appointments, onRefresh, patientMap, pendingDoctor, onClearPendingDoctor }) {
-  const [form, setF, resetForm] = useForm({ patient_id: '', doctor: pendingDoctor?.name || '', appointment_date: '', reason: '' })
+  const [form, setF, resetForm] = useForm({ patient_id: '', doctor: pendingDoctor?.name || '', doctor_id: pendingDoctor?.id ? String(pendingDoctor.id) : '', appointment_date: '', reason: '' })
   const [patientType, setPatientType] = useState('new') // 'new' | 'returning'
   const [pidInput, setPidInput] = useState('')           // raw PK____ input
   const [lookedUp, setLookedUp] = useState(null)         // resolved patient from lookup
@@ -1131,10 +1306,15 @@ export function Appointments({ patients, appointments, onRefresh, patientMap, pe
   const [search, setSearch] = useState('')
   const [drawer, setDrawer] = useState(null)
   const [view, setView] = useState('list')
+  const [doctors, setDoctors] = useState([])
+  const [apptErrors, setApptErrors] = useState({})
+
+  useEffect(() => { api.doctors.list().catch(() => []).then(setDoctors) }, [])
 
   useEffect(() => {
     if (pendingDoctor) {
       setF('doctor', pendingDoctor.name)
+      setF('doctor_id', String(pendingDoctor.id))
       onClearPendingDoctor?.()
     }
   }, [pendingDoctor])
@@ -1159,11 +1339,15 @@ export function Appointments({ patients, appointments, onRefresh, patientMap, pe
   }
 
   const submit = async () => {
-    if (!form.patient_id || !form.doctor || !form.appointment_date)
-      return toast('Patient, Physician, and Date are required.', 'error')
+    const e = {}
+    if (!form.patient_id)       e.patient_id = 'Please select or look up a patient'
+    if (!form.doctor_id)        e.doctor_id  = 'Please select a physician'
+    if (!form.appointment_date) e.appointment_date = 'Date is required'
+    if (Object.keys(e).length > 0) return setApptErrors(e)
+    setApptErrors({})
     setLoading(true)
     try {
-      const result = await api.appointments.create({ ...form, patient_id: parseInt(form.patient_id) })
+      const result = await api.appointments.create({ ...form, patient_id: parseInt(form.patient_id), doctor_id: parseInt(form.doctor_id) })
       toast(`Appointment scheduled. ${result.invoice_id ? `Invoice #${result.invoice_id} generated.` : 'Invoice pending.'}`)
       resetForm()
       setPidInput('')
@@ -1247,15 +1431,18 @@ export function Appointments({ patients, appointments, onRefresh, patientMap, pe
           </div>
         ) : (
           /* New patient — select from list */
-          <Select label="Patient" required value={form.patient_id} onChange={e => setF('patient_id', e.target.value)}>
+          <Select label="Patient" required error={apptErrors.patient_id} value={form.patient_id} onChange={e => { setF('patient_id', e.target.value); setApptErrors(p => ({...p, patient_id: ''})) }}>
             <option value="">— Select a registered patient —</option>
             {patients.map(p => <option key={p.id} value={p.id}>{p.patient_id ? `${p.patient_id} — ` : ''}{p.name}</option>)}
           </Select>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
-          <Input label="Attending Physician" required placeholder="e.g. Dr. Sarah Johnson" value={form.doctor} onChange={e => setF('doctor', e.target.value)} />
-          <Input label="Appointment Date" required type="date" value={form.appointment_date} onChange={e => setF('appointment_date', e.target.value)} />
+          <Select label="Attending Physician" required error={apptErrors.doctor_id} value={form.doctor_id} onChange={e => { const d = doctors.find(x => x.id === parseInt(e.target.value)); setF('doctor', d?.name || ''); setF('doctor_id', e.target.value); setApptErrors(p => ({...p, doctor_id: ''})) }}>
+            <option value="">— Select a physician —</option>
+            {doctors.map(d => <option key={d.id} value={d.id}>{d.name}{d.specializations?.length ? ` (${d.specializations.map(s => s.name).join(', ')})` : ''}</option>)}
+          </Select>
+          <Input label="Appointment Date" required type="date" error={apptErrors.appointment_date} value={form.appointment_date} onChange={e => { setF('appointment_date', e.target.value); setApptErrors(p => ({...p, appointment_date: ''})) }} />
           <Input label="Chief Complaint / Reason" placeholder="e.g. Follow-up consultation" value={form.reason} onChange={e => setF('reason', e.target.value)} />
         </div>
         <div className="flex gap-3">
@@ -1501,7 +1688,7 @@ export function Billing({ appointments, onRefresh }) {
               {[
                 { label: 'Invoice ID',  value: `INV-${String(invoice.id).padStart(4,'0')}` },
                 { label: 'Appointment', value: `APT-${String(invoice.appointment_id).padStart(4,'0')}` },
-                { label: 'Amount',      value: `$${invoice.amount}` },
+                { label: 'Amount',      value: `₹${invoice.amount}` },
                 { label: 'Status',      value: invoice.status },
               ].map(f => (
                 <div key={f.label}>
@@ -1691,7 +1878,7 @@ export function Doctors({ onRefresh }) {
     setF('phone',      doc.phone || '')
     setF('specialization_ids', doc.specializations?.map(s => s.id) || [])
     setAvatarFile(null)
-    setAvatarPreview(doc.avatar_url ? `http://localhost:3001${doc.avatar_url}` : null)
+    setAvatarPreview(doc.avatar_url ? `${BASE}${doc.avatar_url}` : null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -1752,7 +1939,7 @@ export function Doctors({ onRefresh }) {
     } catch (e) { toast(e.message, 'error'); setDeleteId(null) }
   }
 
-  const BASE = 'http://localhost:3001'
+  const BASE = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:80'
   const COLORS = ['bg-blue-500','bg-emerald-500','bg-violet-500','bg-amber-500','bg-rose-500','bg-teal-500']
   const filtered = doctors.filter(d =>
     d.name?.toLowerCase().includes(search.toLowerCase()) ||
