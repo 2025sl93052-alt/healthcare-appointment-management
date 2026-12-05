@@ -1,5 +1,7 @@
 # ClinicPortal — Healthcare Appointment Management
 
+> Built as part of the BITS Pilani WILP assignment on microservices architecture.
+
 A microservices-based clinic appointment system built with Node.js, React, PostgreSQL, and RabbitMQ. Patients can book appointments with doctors, doctors manage their schedules, and admins oversee the entire system.
 
 ---
