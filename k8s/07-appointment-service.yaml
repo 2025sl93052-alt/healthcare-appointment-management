@@ -23,7 +23,7 @@ spec:
     spec:
       containers:
         - name: appointment-service
-          image: __DOCKERHUB_USERNAME__/appointment-service:1.0.0
+          image: 2025sl93069/appointment-service:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3002

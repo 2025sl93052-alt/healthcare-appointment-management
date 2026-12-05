@@ -1,0 +1,56 @@
+# ===========================================================================
+# Ingress
+#   - requires nginx-ingress-controller installed in the cluster
+#   - routes external HTTP traffic to services by path prefix
+#   - single hostname exposes all 4 services without NodePort access
+#
+# Install ingress controller (minikube):
+#   minikube addons enable ingress
+#
+# Install ingress controller (other clusters):
+#   kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.10.0/deploy/static/provider/cloud/deploy.yaml
+# ===========================================================================
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: clinic-ingress
+  namespace: healthcare
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /api/patient(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: patient-service
+                port:
+                  number: 3001
+
+          - path: /api/appointment(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: appointment-service
+                port:
+                  number: 3002
+
+          - path: /api/billing(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: billing-service
+                port:
+                  number: 3003
+
+          - path: /api/notification(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: notification-service
+                port:
+                  number: 3004

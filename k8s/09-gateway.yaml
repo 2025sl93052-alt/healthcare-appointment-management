@@ -22,7 +22,7 @@ spec:
     spec:
       containers:
         - name: gateway
-          image: __DOCKERHUB_USERNAME__/gateway:1.0.0
+          image: 2025sl93069/gateway:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80

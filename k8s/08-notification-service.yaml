@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: notification-service
-          image: __DOCKERHUB_USERNAME__/notification-service:1.0.0
+          image: 2025sl93069/notification-service:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3004
