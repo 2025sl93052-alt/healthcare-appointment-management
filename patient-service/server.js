@@ -8,6 +8,7 @@ const path     = require("path");
 const fs       = require("fs");
 const rateLimit = require("express-rate-limit");
 const { pool, initDb } = require("./db");
+const { startGrpcServer } = require("./grpc-server");
 
 const app  = express();
 const PORT = process.env.PORT || 3001;
@@ -620,6 +621,7 @@ app.delete("/doctors/me/blocked-dates/:id", authenticate, authorize("doctor"), a
 
 initDb()
   .then(() => {
+    startGrpcServer();
     app.listen(PORT, () => console.log(`Patient Service running on port ${PORT}`));
   })
   .catch((err) => {

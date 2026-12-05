@@ -3,10 +3,10 @@
 // Responsibility: book an appointment against a valid patient.
 //
 // The booking flow (POST /appointments) shows ALL THREE communication styles:
-//   1. SYNC REST   -> ask Patient Service "does this patient exist?" (must wait)
+//   1. gRPC            -> ask Patient Service "does this patient exist?" (typed RPC)
 //   2. CIRCUIT BREAKER REST -> ask Billing Service to make an invoice
 //                              (falls back to "pending" if Billing is down)
-//   3. ASYNC QUEUE -> publish "AppointmentBooked" for Notification (fire & forget)
+//   3. ASYNC QUEUE     -> publish "AppointmentBooked" for Notification (fire & forget)
 // ---------------------------------------------------------------------------
 
 const express = require("express");
@@ -16,8 +16,8 @@ const morgan = require("morgan");
 const rateLimit = require("express-rate-limit");
 const { pool, initDb } = require("./db");
 const breaker = require("./breaker");
-const patientBreaker = require("./patientBreaker");
 const { connectQueue, publishAppointmentBooked, isQueueConnected } = require("./queue");
+const { getPatientById } = require("./grpc-client");
 
 const app = express();
 app.use((req, res, next) => {
@@ -110,19 +110,15 @@ app.post("/appointments", authenticate, bookingLimiter, async (req, res) => {
   if (reason && reason.length > 500)
     return res.status(400).json({ message: "reason must be 500 characters or fewer" });
 
-  // 1. SYNCHRONOUS call to Patient Service via circuit breaker. We MUST know
-  //    the patient exists before booking. The breaker fast-fails if patient-service
-  //    is down instead of hanging. 404 (patient not found) is not counted as a
-  //    service failure — see patientBreaker.js errorFilter.
+  // 1. gRPC call to Patient Service — strongly-typed, low-latency RPC.
+  //    We MUST confirm the patient exists before booking; gRPC is synchronous
+  //    so we await the response. NOT_FOUND or any RPC error aborts the booking.
   let patient;
   try {
-    patient = await patientBreaker.fire(patient_id, req.headers.authorization);
+    patient = await getPatientById(patient_id);
   } catch (err) {
-    const isOpen = patientBreaker.opened;
-    return res.status(isOpen ? 503 : 404).json({
-      message: isOpen
-        ? "Patient service unavailable — please try again shortly"
-        : "Cannot book: patient not found or patient service unavailable",
+    return res.status(404).json({
+      message: "Cannot book: patient not found or patient service unavailable",
       detail: err.message,
     });
   }

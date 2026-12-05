@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package patient;
+
+// PatientService exposes patient data over gRPC.
+// Used by Appointment Service to validate a patient before booking.
+service PatientService {
+  rpc GetPatient (GetPatientRequest) returns (PatientResponse);
+}
+
+message GetPatientRequest {
+  int32 id = 1;
+}
+
+message PatientResponse {
+  int32  id     = 1;
+  string name   = 2;
+  int32  age    = 3;
+  string gender = 4;
+  string phone  = 5;
+}

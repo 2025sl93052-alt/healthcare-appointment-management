@@ -24,6 +24,8 @@ RUN mkdir -p uploads/avatars
 
 # Document the port this service listens on.
 EXPOSE 3001
+# gRPC port
+EXPOSE 50051
 
 # The command that runs when the container starts.
 CMD ["node", "server.js"]
