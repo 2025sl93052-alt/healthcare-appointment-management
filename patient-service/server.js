@@ -238,7 +238,7 @@ app.get("/users/:id", authenticate, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT u.id, u.name, u.email, u.role, u.age, u.gender, u.phone,
-              u.license_no, u.avatar_url, u.fees, u.experience, u.created_at,
+              u.patient_id, u.license_no, u.avatar_url, u.fees, u.experience, u.created_at,
               COALESCE(
                 json_agg(json_build_object('id', s.id, 'name', s.name, 'description', s.description))
                 FILTER (WHERE s.id IS NOT NULL), '[]'
@@ -349,7 +349,7 @@ app.get("/patients", authenticate, authorize("admin"), async (req, res) => {
 app.get("/patients/:id", authenticate, async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT id, name, age, gender, phone, email, role FROM users WHERE id = $1",
+      "SELECT id, patient_id, name, age, gender, phone, email, role FROM users WHERE id = $1",
       [req.params.id]
     );
     if (result.rows.length === 0)

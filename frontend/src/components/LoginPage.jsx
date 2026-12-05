@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { toast } from './interactive'
 
@@ -6,6 +7,7 @@ export function LoginPage({ onLogin, pendingDoctor }) {
   const [mode, setMode] = useState('login') // 'login' | 'register'
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'patient', age: '', gender: '', phone: '', license_no: '' })
   const [loading, setLoading] = useState(false)
+  const navigate = useNavigate()
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
@@ -40,6 +42,20 @@ export function LoginPage({ onLogin, pendingDoctor }) {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex items-center justify-center p-4">
+
+      {/* Back to home — fixed top-left corner */}
+      <div className="absolute top-4 left-4">
+        <button
+          onClick={() => navigate('/')}
+          className="flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 text-white text-sm font-medium rounded-xl border border-white/20 transition-all cursor-pointer backdrop-blur-sm"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/>
+          </svg>
+          Back to Home
+        </button>
+      </div>
+
       <div className="w-full max-w-md">
 
         {/* Logo */}

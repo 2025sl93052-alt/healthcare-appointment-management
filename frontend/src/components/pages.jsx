@@ -550,7 +550,10 @@ function DoctorPatients({ appointments, loading }) {
                   <div className="w-8 h-8 rounded-full bg-teal-100 flex items-center justify-center text-teal-700 font-bold text-sm shrink-0">
                     {p.name?.[0]?.toUpperCase() || '?'}
                   </div>
-                  <span className="font-medium text-slate-700">{p.name}</span>
+                  <div>
+                    <span className="font-medium text-slate-700">{p.name}</span>
+                    {p.patient_id_code && <p className="text-xs font-mono text-slate-400">{p.patient_id_code}</p>}
+                  </div>
                 </div>
               </Td>
               <Td><span className="text-slate-500 text-sm">{p.gender || '—'}{p.age ? ` · ${p.age} yrs` : ''}</span></Td>
@@ -875,19 +878,25 @@ export function DoctorDashboard({ currentUser, onRefresh, initialTab = 'overview
     try {
       const mine = await api.appointments.list({ doctor_id: currentUser.id }).catch(() => [])
 
-      // Enrich with patient details
-      const allPatients = await api.patients.list().catch(() => [])
-      const patientById = Object.fromEntries(allPatients.map(p => [p.id, p]))
+      // Enrich with patient details — fetch each unique patient individually
+      // (GET /patients is admin-only; GET /patients/:id is accessible to doctors)
+      const uniquePatientIds = [...new Set(mine.map(a => a.patient_id).filter(Boolean))]
+      const patientResults = await Promise.all(
+        uniquePatientIds.map(id => api.users.get(id).catch(() => null))
+      )
+      const patientById = Object.fromEntries(
+        patientResults.filter(Boolean).map(p => [p.id, p])
+      )
 
       const enriched = mine.map(a => {
         const p = patientById[a.patient_id]
         return {
           ...a,
-          patientName:   p?.name   || null,
-          patientAge:    p?.age    || null,
-          patientGender: p?.gender || null,
-          patientPhone:  p?.phone  || null,
-          patientEmail:  p?.email  || null,
+          patientName:     p?.name   || null,
+          patientAge:      p?.age    || null,
+          patientGender:   p?.gender || null,
+          patientPhone:    p?.phone  || null,
+          patientEmail:    p?.email  || null,
           patient_id_code: p?.patient_id || null,
         }
       })
