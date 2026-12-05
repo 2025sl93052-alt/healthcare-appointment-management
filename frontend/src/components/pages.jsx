@@ -2152,6 +2152,115 @@ export function Doctors({ onRefresh }) {
   )
 }
 
+// ── Specializations Management ────────────────────────────────────────────────
+export function Specializations({ onRefresh }) {
+  const [specs, setSpecs]       = useState([])
+  const [name, setName]         = useState('')
+  const [desc, setDesc]         = useState('')
+  const [loading, setLoading]   = useState(false)
+  const [deleteId, setDeleteId] = useState(null)
+
+  const load = async () => { setSpecs(await api.specializations.list().catch(() => [])) }
+  useEffect(() => { load() }, [])
+
+  const handleAdd = async () => {
+    if (!name.trim()) return toast('Name is required', 'error')
+    setLoading(true)
+    try {
+      await api.specializations.create({ name: name.trim(), description: desc.trim() || undefined })
+      toast('Specialization added')
+      setName(''); setDesc('')
+      load(); onRefresh()
+    } catch (e) { toast(e.message, 'error') }
+    setLoading(false)
+  }
+
+  const confirmDelete = async () => {
+    try {
+      await api.specializations.delete(deleteId)
+      toast('Specialization deleted')
+      setDeleteId(null); load(); onRefresh()
+    } catch (e) { toast(e.message, 'error') }
+  }
+
+  return (
+    <div>
+      <PageHeader title="Specializations" subtitle="Manage medical specializations assigned to doctors" />
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Add form */}
+        <Card title="Add Specialization">
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Name <span className="text-red-500">*</span></label>
+              <input
+                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+                placeholder="e.g. Cardiology"
+                value={name} onChange={e => setName(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleAdd()}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Description</label>
+              <input
+                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+                placeholder="Optional description"
+                value={desc} onChange={e => setDesc(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleAdd()}
+              />
+            </div>
+            <Button onClick={handleAdd} loading={loading} className="w-full">Add Specialization</Button>
+          </div>
+        </Card>
+
+        {/* List */}
+        <div className="lg:col-span-2">
+          <Card noPad>
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <SectionTitle className="mb-0">All Specializations</SectionTitle>
+              <span className="text-xs text-slate-400">{specs.length} total</span>
+            </div>
+            {specs.length === 0 ? (
+              <div className="p-10 text-center text-slate-400 text-sm">No specializations yet</div>
+            ) : (
+              <Table headers={['Name', 'Description', '']}>
+                {specs.map(s => (
+                  <Tr key={s.id}>
+                    <Td><span className="font-medium text-slate-800">{s.name}</span></Td>
+                    <Td><span className="text-slate-500 text-sm">{s.description || '—'}</span></Td>
+                    <Td>
+                      <button
+                        onClick={() => setDeleteId(s.id)}
+                        className="text-red-400 hover:text-red-600 text-xs font-medium cursor-pointer transition-colors"
+                      >
+                        Delete
+                      </button>
+                    </Td>
+                  </Tr>
+                ))}
+              </Table>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      {/* Delete confirm modal */}
+      {deleteId && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm">
+            <h3 className="font-bold text-slate-900 mb-2">Delete Specialization?</h3>
+            <p className="text-sm text-slate-500 mb-6">This will also remove it from all assigned doctors.</p>
+            <div className="flex gap-3">
+              <button onClick={() => setDeleteId(null)} className="flex-1 py-2 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50 cursor-pointer transition-colors">Cancel</button>
+              <button onClick={confirmDelete} className="flex-1 py-2 bg-red-600 hover:bg-red-700 rounded-lg text-sm font-bold text-white cursor-pointer transition-colors">Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── Patient Dashboard ──────────────────────────────────────────────────────────
 export function PatientDashboard({ currentUser, notifications, onRefresh, onBookAppointment }) {
   const [appointments, setAppointments] = useState([])

@@ -76,6 +76,7 @@ export const api = {
   specializations: {
     list:   ()     => request(API.patient, '/specializations'),
     create: (body) => request(API.patient, '/specializations', { method: 'POST', body }),
+    delete: (id)   => request(API.patient, `/specializations/${id}`, { method: 'DELETE' }),
     assign: (doctorId, specialization_ids) =>
       request(API.patient, `/users/${doctorId}/specializations`, { method: 'POST', body: { specialization_ids } }),
   },

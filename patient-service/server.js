@@ -413,6 +413,17 @@ app.post("/specializations", authenticate, authorize("admin"), async (req, res) 
   }
 });
 
+app.delete("/specializations/:id", authenticate, authorize("admin"), async (req, res) => {
+  try {
+    await pool.query("DELETE FROM doctor_specializations WHERE specialization_id = $1", [req.params.id]);
+    const result = await pool.query("DELETE FROM specializations WHERE id = $1 RETURNING id", [req.params.id]);
+    if (result.rows.length === 0) return res.status(404).json({ message: "Specialization not found" });
+    res.json({ message: "Deleted" });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // --- DOCTOR SPECIALIZATIONS: Assign ---------------------------------------
 app.post("/users/:id/specializations", authenticate, authorize("admin"), async (req, res) => {
   try {
