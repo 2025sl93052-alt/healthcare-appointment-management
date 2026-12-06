@@ -28,16 +28,16 @@ async function request(base, path, options = {}) {
 
 export const api = {
   health: {
-    patient:      () => fetch(API.patient      + '/health', { signal: AbortSignal.timeout(2000) }),
-    appointment:  () => fetch(API.appointment  + '/health', { signal: AbortSignal.timeout(2000) }),
-    billing:      () => fetch(API.billing      + '/health', { signal: AbortSignal.timeout(2000) }),
-    notification: () => fetch(API.notification + '/health', { signal: AbortSignal.timeout(2000) }),
+    patient:      () => fetch(GW + '/patient/health',      { signal: AbortSignal.timeout(2000) }),
+    appointment:  () => fetch(GW + '/appointment/health',  { signal: AbortSignal.timeout(2000) }),
+    billing:      () => fetch(GW + '/billing/health',      { signal: AbortSignal.timeout(2000) }),
+    notification: () => fetch(GW + '/notification/health', { signal: AbortSignal.timeout(2000) }),
   },
   metrics: {
-    patient:      () => request(API.patient,      '/metrics'),
-    appointment:  () => request(API.appointment,  '/metrics'),
-    billing:      () => request(API.billing,      '/metrics'),
-    notification: () => request(API.notification, '/metrics'),
+    patient:      () => request(GW, '/patient/metrics'),
+    appointment:  () => request(GW, '/appointment/metrics'),
+    billing:      () => request(GW, '/billing/metrics'),
+    notification: () => request(GW, '/notification/metrics'),
   },
   auth: {
     login:          (body) => request(API.patient, '/auth/login',           { method: 'POST', body }),
