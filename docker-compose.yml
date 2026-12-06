@@ -175,6 +175,7 @@ services:
       DB_NAME: ${APPOINTMENT_DB:-appointment_db}
       JWT_SECRET: ${JWT_SECRET:-clinic_secret_key}
       # Service-to-service addresses use the SERVICE NAMES on clinic-net.
+      PATIENT_SERVICE_URL: http://patient-service:3001
       PATIENT_GRPC_URL: patient-service:50051
       BILLING_SERVICE_URL: http://billing-service:3003
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-guest}:${RABBITMQ_DEFAULT_PASS:-guest}@rabbitmq:5672

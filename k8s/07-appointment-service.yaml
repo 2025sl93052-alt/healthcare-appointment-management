@@ -39,6 +39,8 @@ spec:
               valueFrom: { secretKeyRef: { name: db-secret, key: JWT_SECRET } }
             - name: DB_NAME
               valueFrom: { configMapKeyRef: { name: app-config, key: APPOINTMENT_DB } }
+            - name: PATIENT_SERVICE_URL
+              valueFrom: { configMapKeyRef: { name: app-config, key: PATIENT_SERVICE_URL } }
             - name: PATIENT_GRPC_URL
               valueFrom: { configMapKeyRef: { name: app-config, key: PATIENT_GRPC_URL } }
             - name: BILLING_SERVICE_URL
