@@ -22,7 +22,7 @@ async function GetPatient(call, callback) {
   try {
     const id = parseInt(call.request.id, 10);
     const { rows } = await pool.query(
-      "SELECT id, name, age, gender, phone FROM patients WHERE id = $1",
+      "SELECT id, name, age, gender, phone FROM users WHERE id = $1",
       [id]
     );
     if (rows.length === 0) {
